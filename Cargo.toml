@@ -1,0 +1,29 @@
+[package]
+name = "pandora"
+version = "0.1.0"
+authors = ["Chandler Barry <chandler@barrylabs.cc>"]
+edition = "2024"
+description = "Gaming Portability Tool"
+
+[dependencies]
+anyhow = "1.0.101"
+chrono = "0.4.43"
+clap = { version = "4.5.57", features = ["derive"] }
+dirs = "6.0.0"
+steamlocate = "2.0.1"
+walkdir = "2.5.0"
+zip = "8.1.0"
+
+[package.metadata.clippy]
+allow = ["clippy::all"]
+warn = ["clippy::cargo", "clippy::complexity", "clippy::correctness", "clippy::nursery", "clippy::pedantic"]
+
+[profile.dev]
+opt-level = 0
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

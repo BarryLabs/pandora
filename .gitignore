@@ -1,0 +1,10 @@
+# Nix Stuff
+.cargo/
+.direnv/
+.rustup/
+# Rust Stuff
+debug/
+target/
+#Cargo.lock
+**/*.rs.bk
+*.pdb
