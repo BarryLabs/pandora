@@ -15,6 +15,7 @@ fn main() -> Result<()> {
         Commands::List { launcher } => match launcher {
             Some(Launcher::Steam) => launchers::steam::list_steam()?,
             Some(Launcher::Yuzu) => launchers::yuzu::list_yuzu()?,
+            Some(Launcher::Torzu) => launchers::torzu::list_torzu()?,
             Some(Launcher::Dolphin) => launchers::dolphin::list_dolphin()?,
             None => {
                 let mut found = false;

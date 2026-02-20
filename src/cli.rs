@@ -28,6 +28,7 @@ pub enum Commands {
 pub enum Launcher {
     Steam,
     Yuzu,
+    Torzu,
     Dolphin,
 }
 
@@ -36,6 +37,7 @@ impl std::fmt::Display for Launcher {
         match self {
             Launcher::Steam => write!(f, "steam"),
             Launcher::Yuzu => write!(f, "yuzu"),
+            Launcher::Torzu => write!(f, "torzu"),
             Launcher::Dolphin => write!(f, "dolphin"),
         }
     }

@@ -1,5 +1,5 @@
 use crate::cli::Launcher;
-use crate::launchers::{dolphin, steam, yuzu};
+use crate::launchers::{dolphin, steam, torzu, yuzu};
 use crate::models::Game;
 use crate::utils::{clear_dir, sanitize, unzip_file, zip_dir};
 use anyhow::{Context, Result, bail};
@@ -23,6 +23,7 @@ fn find_games(launcher: Launcher) -> Result<Vec<Game>> {
     match launcher {
         Launcher::Steam => steam::find_steam_games(),
         Launcher::Yuzu => yuzu::find_yuzu_games(),
+        Launcher::Torzu => torzu::find_torzu_games(),
         Launcher::Dolphin => dolphin::find_dolphin_games(),
     }
 }
