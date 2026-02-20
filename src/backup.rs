@@ -1,5 +1,5 @@
 use crate::cli::Launcher;
-use crate::launchers::{dolphin, steam, torzu, yuzu};
+use crate::launchers::{citra, dolphin, pcsx2, steam, torzu, yuzu};
 use crate::models::Game;
 use crate::utils::{clear_dir, sanitize, unzip_file, zip_dir};
 use anyhow::{Context, Result, bail};
@@ -21,10 +21,12 @@ fn get_backup_dir(launcher: Launcher, game: &str) -> Result<PathBuf> {
 
 fn find_games(launcher: Launcher) -> Result<Vec<Game>> {
     match launcher {
-        Launcher::Steam => steam::find_steam_games(),
-        Launcher::Yuzu => yuzu::find_yuzu_games(),
-        Launcher::Torzu => torzu::find_torzu_games(),
+        Launcher::Citra => citra::find_citra_games(),
         Launcher::Dolphin => dolphin::find_dolphin_games(),
+        Launcher::Pcsx2 => pcsx2::find_pcsx2_games(),
+        Launcher::Steam => steam::find_steam_games(),
+        Launcher::Torzu => torzu::find_torzu_games(),
+        Launcher::Yuzu => yuzu::find_yuzu_games(),
     }
 }
 

@@ -26,19 +26,23 @@ pub enum Commands {
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 pub enum Launcher {
-    Steam,
-    Yuzu,
-    Torzu,
+    Citra,
     Dolphin,
+    Pcsx2,
+    Steam,
+    Torzu,
+    Yuzu,
 }
 
 impl std::fmt::Display for Launcher {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Launcher::Citra => write!(f, "citra"),
+            Launcher::Dolphin => write!(f, "dolphin"),
+            Launcher::Pcsx2 => write!(f, "pcsx2"),
             Launcher::Steam => write!(f, "steam"),
             Launcher::Yuzu => write!(f, "yuzu"),
             Launcher::Torzu => write!(f, "torzu"),
-            Launcher::Dolphin => write!(f, "dolphin"),
         }
     }
 }
