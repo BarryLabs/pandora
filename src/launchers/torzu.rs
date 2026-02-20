@@ -7,7 +7,7 @@ pub fn get_save_location() -> Option<PathBuf> {
     let candidates = [
         dirs::data_dir().map(|d| d.join("torzu/nand/user/save")),
         dirs::home_dir().map(|h| h.join(".local/share/torzu/nand/user/save")),
-        dirs::home_dir().map(|h| h.join(".var/app/org.torzu.Torzu/data/torzu/nand/user/save")), // Flatpak
+        dirs::home_dir().map(|h| h.join(".var/app/org.torzu.Torzu/data/torzu/nand/user/save")),
     ];
 
     for candidate in candidates.iter().flatten() {
