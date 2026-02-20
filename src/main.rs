@@ -20,8 +20,18 @@ fn main() -> Result<()> {
             None => {
                 let mut found = false;
 
+                if let Some(path) = launchers::steam::get_save_location() {
+                    println!("steam: {}", path.display());
+                    found = true;
+                }
+
                 if let Some(path) = launchers::yuzu::get_save_location() {
                     println!("yuzu: {}", path.display());
+                    found = true;
+                }
+
+                if let Some(path) = launchers::torzu::get_save_location() {
+                    println!("torzu: {}", path.display());
                     found = true;
                 }
 

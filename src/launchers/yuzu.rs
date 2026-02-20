@@ -2,11 +2,54 @@ use crate::models::Game;
 use anyhow::{Context, Result};
 use dirs;
 use std::path::PathBuf;
-use walkdir::WalkDir;
 
 pub fn get_save_location() -> Option<PathBuf> {
-    let path = dirs::data_dir()?.join("yuzu/nand/user/save");
-    if path.exists() { Some(path) } else { None }
+    if let Ok(path) = std::env::var("YUZU_PATH") {
+        let path = PathBuf::from(path);
+        if path.exists() {
+            return Some(path);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    let candidates = [
+        dirs::data_dir().map(|d| d.join("yuzu")),
+        dirs::home_dir().map(|h| h.join(".local/share/yuzu")),
+        dirs::home_dir().map(|h| h.join(".var/app/org.yuzu_emu.yuzu/data/yuzu")),
+        dirs::home_dir().map(|h| h.join(".var/app/yuzu.flatpak.data/data/yuzu")),
+        dirs::home_dir().map(|h| h.join("snap/yuzu/current/.local/share/yuzu")),
+    ];
+
+    #[cfg(target_os = "windows")]
+    let candidates = {
+        let mut c = vec![
+            dirs::data_dir().map(|d| d.join("yuzu")),
+            dirs::document_dir().map(|d| d.join("yuzu")),
+            Some(PathBuf::from("C:/Program Files/yuzu/portable")),
+            Some(PathBuf::from("C:/ProgramData/yuzu")),
+        ];
+        for drive in ['D', 'E', 'F'] {
+            c.push(Some(PathBuf::from(format!("{}:\\yuzu", drive))));
+        }
+        c
+    };
+
+    #[cfg(target_os = "macos")]
+    let candidates = [dirs::home_dir().map(|h| h.join("Library/Application Support/yuzu"))];
+
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+    let candidates: [Option<PathBuf>; 0] = [];
+
+    for candidate in candidates.iter().flatten() {
+        if candidate.join("nand").exists() || candidate.join("sdmc").exists() {
+            return Some(candidate.clone());
+        }
+    }
+    None
+}
+
+fn get_nand_path(base: &PathBuf) -> PathBuf {
+    base.join("nand/user/save")
 }
 
 pub fn list_yuzu() -> Result<()> {
@@ -17,24 +60,23 @@ pub fn list_yuzu() -> Result<()> {
 }
 
 pub fn find_yuzu_games() -> Result<Vec<Game>> {
-    let save_root = dirs::data_dir()
-        .context("No data dir")?
-        .join("yuzu/nand/user/save");
-
-    if !save_root.exists() {
-        return Ok(vec![]);
-    }
-
+    let base_path = get_save_location().context("Yuzu not found")?;
     let mut games = vec![];
-    for entry in WalkDir::new(&save_root).min_depth(1).max_depth(1) {
-        let entry = entry?;
-        if entry.file_type().is_dir() {
-            let name = entry.file_name().to_string_lossy().to_string();
-            games.push(Game {
-                name,
-                save_path: entry.path().to_path_buf(),
-            });
+
+    let nand_saves = get_nand_path(&base_path);
+    if nand_saves.exists() {
+        for entry in std::fs::read_dir(&nand_saves)? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() {
+                let title_id = entry.file_name().to_string_lossy().to_string();
+                games.push(Game {
+                    name: format!("Yuzu_{}", title_id),
+                    save_path: entry.path(),
+                });
+            }
         }
     }
+
+    games.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(games)
 }

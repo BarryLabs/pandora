@@ -4,16 +4,44 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 pub fn get_save_location() -> Option<PathBuf> {
+    if let Ok(path) = std::env::var("STEAM_PATH") {
+        let path = PathBuf::from(path);
+        if path.exists() {
+            return Some(path);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
     let candidates = [
         dirs::home_dir().map(|h| h.join(".local/share/Steam")),
         dirs::home_dir().map(|h| h.join(".steam/steam")),
-        dirs::data_dir().map(|d| d.join("..").join("Program Files (x86)/Steam")),
-        Some(PathBuf::from("C:/Program Files (x86)/Steam")),
-        dirs::home_dir().map(|h| h.join("Library/Application Support/Steam")),
+        dirs::home_dir().map(|h| h.join(".steam/debian-installation")),
+        dirs::home_dir().map(|h| h.join(".var/app/com.valvesoftware.Steam/.local/share/Steam")),
+        dirs::home_dir().map(|h| h.join("snap/steam/common/.local/share/Steam")),
     ];
 
+    #[cfg(target_os = "windows")]
+    let candidates = {
+        let mut c = vec![
+            dirs::data_dir().map(|d| d.join("../Program Files (x86)/Steam")),
+            Some(PathBuf::from("C:/Program Files (x86)/Steam")),
+            Some(PathBuf::from("C:/Program Files/Steam")),
+        ];
+        for drive in ['D', 'E', 'F', 'G'] {
+            c.push(Some(PathBuf::from(format!("{}:/Steam", drive))));
+            c.push(Some(PathBuf::from(format!(
+                "{}:/Program Files (x86)/Steam",
+                drive
+            ))));
+        }
+        c
+    };
+
+    #[cfg(target_os = "macos")]
+    let candidates = [dirs::home_dir().map(|h| h.join("Library/Application Support/Steam"))];
+
     for candidate in candidates.iter().flatten() {
-        if candidate.join("userdata").exists() {
+        if candidate.join("userdata").exists() || candidate.join("steamapps").exists() {
             return Some(candidate.to_path_buf());
         }
     }

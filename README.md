@@ -1,16 +1,18 @@
 # Pandora
 
-Store your gamesaves in a box.
+Store your gamesaves in a box...Pandora's Box.
+
+This project aims to make gaming convenient by making it portable.
 
 ## Supported Sources
 
-| Platform | Auto-Detection | Notes |
-|----------|---------------|-------|
-| **Steam** | ✅ Linux/Windows/macOS | Includes Flatpak/Snap installs |
-| **Yuzu** | ✅ | Nintendo Switch |
-| **Torzu** | ✅ | Nintendo Switch |
-| **Ryujinx** | ✅ | Nintendo Switch |
-| **Dolphin** | ✅ | GameCube/Wii |
+| Platform | Notes |
+|----------|-------|
+| **Steam** | PC |
+| **Yuzu** | Nintendo Switch |
+| **Torzu** | Nintendo Switch |
+| **Ryujinx** | Nintendo Switch |
+| **Dolphin** | GameCube/Wii |
 
 ## Installation
 
