@@ -4,15 +4,37 @@ Store your gamesaves in a box...Pandora's Box.
 
 This project aims to make gaming convenient by making it portable.
 
-## Supported Sources
+## Sources
 
-| Platform | Notes |
-|----------|-------|
-| **Steam** | PC |
-| **Yuzu** | Nintendo Switch |
-| **Torzu** | Nintendo Switch |
-| **Ryujinx** | Nintendo Switch |
-| **Dolphin** | GameCube/Wii |
+- [x] Citra
+- [x] Dolphin
+- [x] Steam
+- [x] Torzu
+- [x] Ryujinx
+- [x] Yuzu
+- [ ] Cemu
+- [ ] PPSSPP
+- [ ] shadPS4
+- [ ] RPCS3
+- [ ] Xenia
+- [ ] cxbx-Reloaded
+- [ ] Flycast
+- [ ] RetroArch
+- [ ] DuckStation
+- [ ] mupen64plus
+
+## Features
+
+> [!note]
+> More features to come!
+
+- [x] Source Detection
+- [x] Zip Archival
+- [ ] Encryption?
+- [ ] Network Storage Support?
+
+- [ ] TUI?
+- [ ] GUI?
 
 ## Installation
 
@@ -48,5 +70,4 @@ Override auto-detection for non-standard installs:
 
 ```bash
 STEAM_PATH=/mnt/games/Steam
-RYUJINX_PATH=/opt/ryujinx
 ```
