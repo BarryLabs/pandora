@@ -16,7 +16,6 @@ pub fn get_save_location() -> Option<PathBuf> {
         dirs::data_dir().map(|d| d.join("dolphin-emu")),
         dirs::home_dir().map(|h| h.join(".local/share/dolphin-emu")),
         dirs::home_dir().map(|h| h.join(".var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu")),
-        dirs::home_dir().map(|h| h.join("snap/dolphin-emulator/current/.local/share/dolphin-emu")),
     ];
 
     #[cfg(target_os = "windows")]

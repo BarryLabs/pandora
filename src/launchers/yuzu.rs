@@ -17,7 +17,6 @@ pub fn get_save_location() -> Option<PathBuf> {
         dirs::home_dir().map(|h| h.join(".local/share/yuzu")),
         dirs::home_dir().map(|h| h.join(".var/app/org.yuzu_emu.yuzu/data/yuzu")),
         dirs::home_dir().map(|h| h.join(".var/app/yuzu.flatpak.data/data/yuzu")),
-        dirs::home_dir().map(|h| h.join("snap/yuzu/current/.local/share/yuzu")),
     ];
 
     #[cfg(target_os = "windows")]
