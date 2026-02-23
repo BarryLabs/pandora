@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use clap::{Parser, Subcommand, ValueEnum};
 
 #[derive(Parser)]
@@ -14,13 +16,26 @@ pub enum Commands {
     },
     Backup {
         launcher: Launcher,
-        game: String,
+        game: Option<String>,
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        #[arg(short = 'e', long)]
+        encrypt: bool,
+        #[arg(short = 'k', long, requires = "encrypt")]
+        keep_plaintext: bool,
+        #[arg(short = 'a', long, group = "backup_scope")]
+        all: bool,
     },
     Restore {
         launcher: Launcher,
         game: String,
-        #[arg(short, long)]
-        backup: Option<String>,
+        backup_id: Option<String>,
+        #[arg(
+            short,
+            long,
+            help = "Force decryption even if file doesn't end with .enc"
+        )]
+        decrypt: bool,
     },
 }
 

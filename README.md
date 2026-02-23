@@ -1,8 +1,23 @@
 # Pandora
 
-Store your gamesaves in a box...Pandora's Box.
+<div align="center">
+![Image](assets/logo-med.png)
+Store your gamesaves in Pandora's Box.
+</div>
 
-This project aims to make gaming convenient by making it portable.
+
+## Features
+
+> [!note]
+> More features to come!
+
+- [x] Source Detection
+- [x] Zip Archival
+- [x] Encryption?
+- [ ] Network Storage Support?
+
+- [ ] TUI?
+- [ ] GUI?
 
 ## Sources
 
@@ -12,6 +27,7 @@ This project aims to make gaming convenient by making it portable.
 - [x] Torzu
 - [x] Ryujinx
 - [x] Yuzu
+- [x] PCSX2
 - [ ] Cemu
 - [ ] PPSSPP
 - [ ] shadPS4
@@ -23,20 +39,13 @@ This project aims to make gaming convenient by making it portable.
 - [ ] DuckStation
 - [ ] mupen64plus
 
-## Features
-
-> [!note]
-> More features to come!
-
-- [x] Source Detection
-- [x] Zip Archival
-- [ ] Encryption?
-- [ ] Network Storage Support?
-
-- [ ] TUI?
-- [ ] GUI?
-
 ## Installation
+
+### Binaries
+
+Download the latest release for your platform from the [Codeberg Releases](https://codeberg.org/BarryLabs/pandora/releases) page.
+
+### Source Code
 
 ```bash
 cargo build --release

@@ -1,6 +1,7 @@
 # Nix Stuff
 .cargo/
 .direnv/
+.result/
 .rustup/
 # Rust Stuff
 debug/

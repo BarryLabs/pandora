@@ -133,14 +133,6 @@ pub fn find_pcsx2_games() -> Result<Vec<Game>> {
         }
     }
 
-    let cheats_path = base.join("cheats");
-    if cheats_path.exists() && cheats_path.read_dir()?.count() > 0 {
-        games.push(Game {
-            name: "PS2_Cheats".to_string(),
-            save_path: cheats_path,
-        });
-    }
-
     games.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     Ok(games)
 }

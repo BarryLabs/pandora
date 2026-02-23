@@ -1,4 +1,5 @@
 use crate::cli::Launcher;
+use crate::crypto;
 use crate::launchers::{citra, dolphin, pcsx2, steam, torzu, yuzu};
 use crate::models::Game;
 use crate::utils::{clear_dir, sanitize, unzip_file, zip_dir};
@@ -7,6 +8,7 @@ use chrono::Local;
 use dirs;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 use zip::write::FileOptions;
 
 fn get_backup_dir(launcher: Launcher, game: &str) -> Result<PathBuf> {
@@ -47,9 +49,13 @@ fn backup_single_file(src: &Path, dst: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn backup(launcher: Launcher, game: &str) -> Result<()> {
+pub fn backup(
+    launcher: Launcher,
+    game: &str,
+    encrypt: bool,
+    keep_plaintext: bool,
+) -> Result<PathBuf> {
     let games = find_games(launcher)?;
-
     let target = games
         .into_iter()
         .find(|g| g.name.eq_ignore_ascii_case(game))
@@ -57,78 +63,145 @@ pub fn backup(launcher: Launcher, game: &str) -> Result<()> {
 
     let backup_dir = get_backup_dir(launcher, &target.name)?;
     let timestamp = Local::now().format("%Y%m%d_%H%M%S");
-    let backup_file = backup_dir.join(format!("{}.zip", timestamp));
+    let zip_file = backup_dir.join(format!("{}.zip", timestamp));
 
     println!("Backing up {}...", target.name);
 
     if target.save_path.is_file() {
-        backup_single_file(&target.save_path, &backup_file)?;
+        backup_single_file(&target.save_path, &zip_file)?;
     } else {
-        zip_dir(&target.save_path, &backup_file)?;
+        zip_dir(&target.save_path, &zip_file)?;
     }
 
-    println!("Created: {}", backup_file.display());
-    Ok(())
+    if !encrypt {
+        println!("Created: {}", zip_file.display());
+        return Ok(zip_file);
+    }
+
+    println!("Encrypting backup...");
+    let pass = crypto::get_password_confirm().context("Failed to get encryption password")?;
+    let enc_path = zip_file.with_extension("zip.enc");
+
+    crypto::encrypt_file(&zip_file, &enc_path, &pass)?;
+
+    if !keep_plaintext {
+        fs::remove_file(&zip_file)
+            .with_context(|| format!("Failed to remove plaintext: {}", zip_file.display()))?;
+        println!("Removed plaintext archive");
+    }
+
+    println!("Created: {}", enc_path.display());
+    Ok(enc_path)
 }
 
-pub fn restore(launcher: Launcher, game: &str, backup_id: Option<&str>) -> Result<()> {
+pub fn restore(
+    launcher: Launcher,
+    game: &str,
+    backup_id: Option<&str>,
+    force_decrypt: bool,
+) -> Result<()> {
     let games = find_games(launcher)?;
     let target = games
         .into_iter()
         .find(|g| g.name.eq_ignore_ascii_case(game))
-        .with_context(|| format!("Game '{}' not found", game))?;
+        .with_context(|| format!("Game '{}' not found for {}", game, launcher))?;
 
     let backup_dir = get_backup_dir(launcher, &target.name)?;
 
-    let backup_file = if let Some(id) = backup_id {
-        backup_dir.join(format!("{}.zip", id))
-    } else {
-        fs::read_dir(&backup_dir)?
+    let backup_file = match backup_id {
+        Some(id) => {
+            let enc = backup_dir.join(format!("{}.zip.enc", id));
+            let plain = backup_dir.join(format!("{}.zip", id));
+            if enc.exists() {
+                enc
+            } else if plain.exists() {
+                plain
+            } else {
+                bail!("Backup '{}' not found in {}", id, backup_dir.display())
+            }
+        }
+        None => fs::read_dir(&backup_dir)?
             .filter_map(|e| e.ok())
             .filter(|e| {
-                e.path()
-                    .extension()
-                    .map(|ext| ext == "zip")
-                    .unwrap_or(false)
-            })
-            .filter(|e| {
-                !e.file_name()
-                    .to_string_lossy()
-                    .starts_with("auto_pre_restore")
+                let name = e.file_name().to_string_lossy().to_string();
+                (name.ends_with(".zip") || name.ends_with(".zip.enc"))
+                    && !name.starts_with("auto_pre_restore")
             })
             .max_by_key(|e| {
                 e.metadata()
                     .and_then(|m| m.modified())
-                    .ok()
-                    .unwrap_or(std::time::UNIX_EPOCH)
+                    .unwrap_or(UNIX_EPOCH)
             })
             .map(|e| e.path())
-            .context("No backups found")?
+            .context("No backups found")?,
     };
 
-    if !backup_file.exists() {
-        bail!("Backup file not found: {}", backup_file.display());
-    }
+    let is_encrypted = backup_file.extension().map(|e| e == "enc").unwrap_or(false);
+
+    let (zip_path, _temp): (PathBuf, Option<tempfile::NamedTempFile>) =
+        if is_encrypted || force_decrypt {
+            if is_encrypted {
+                println!("Decrypting archive...");
+            }
+            let pass = crypto::get_password().context("Failed to get decryption password")?;
+            let temp = tempfile::NamedTempFile::with_suffix(".zip")?;
+            let temp_path = temp.path().to_path_buf();
+            crypto::decrypt_file(&backup_file, &temp_path, &pass)
+                .context("Decryption failed - wrong password or corrupted file")?;
+            (temp_path, Some(temp))
+        } else {
+            (backup_file.clone(), None)
+        };
 
     let timestamp = Local::now().format("%Y%m%d_%H%M%S");
     let safety_path = backup_dir.join(format!("auto_pre_restore_{}.zip", timestamp));
-    println!("Creating safety backup of current saves...");
 
-    if target.save_path.is_file() {
-        backup_single_file(&target.save_path, &safety_path)?;
-
-        println!("Restoring file from {}...", backup_file.display());
-        fs::remove_file(&target.save_path)?;
-        let parent = target.save_path.parent().context("No parent directory")?;
-        unzip_file(&backup_file, parent)?;
-    } else {
-        zip_dir(&target.save_path, &safety_path)?;
-
-        println!("Restoring directory from {}...", backup_file.display());
-        clear_dir(&target.save_path)?;
-        unzip_file(&backup_file, &target.save_path)?;
+    if target.save_path.exists() {
+        println!("Creating safety backup...");
+        if target.save_path.is_file() {
+            backup_single_file(&target.save_path, &safety_path)?;
+        } else {
+            zip_dir(&target.save_path, &safety_path)?;
+        }
     }
 
-    println!("Restore complete");
+    let is_file_backup = target.save_path.extension().is_some()
+        || target.save_path.to_string_lossy().ends_with(".raw");
+
+    let parent_dir = target
+        .save_path
+        .parent()
+        .context("Invalid save path: no parent directory")?;
+
+    if !parent_dir.exists() {
+        println!("Creating parent directory: {}", parent_dir.display());
+        fs::create_dir_all(parent_dir)
+            .with_context(|| format!("Failed to create directory: {}", parent_dir.display()))?;
+    }
+
+    if is_file_backup {
+        println!(
+            "Restoring memory card/file to {}...",
+            target.save_path.display()
+        );
+        if target.save_path.exists() {
+            fs::remove_file(&target.save_path)?;
+        }
+        unzip_file(&zip_path, parent_dir)?;
+    } else {
+        println!("Restoring directory to {}...", target.save_path.display());
+        if target.save_path.exists() {
+            clear_dir(&target.save_path)?;
+        } else {
+            fs::create_dir_all(&target.save_path)?;
+        }
+        unzip_file(&zip_path, &target.save_path)?;
+    }
+
+    println!(
+        "Restore complete: {} -> {}",
+        backup_file.display(),
+        target.save_path.display()
+    );
     Ok(())
 }

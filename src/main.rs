@@ -1,12 +1,9 @@
-mod backup;
-mod cli;
-mod launchers;
-mod models;
-mod utils;
-
 use anyhow::Result;
 use clap::Parser;
 use cli::{Cli, Commands, Launcher};
+
+use pandora::cli;
+use pandora::launchers;
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -57,12 +54,83 @@ fn main() -> Result<()> {
                 }
             }
         },
-        Commands::Backup { launcher, game } => backup::backup(launcher, &game)?,
+        Commands::Backup {
+            launcher,
+            game,
+            output: _,
+            encrypt,
+            keep_plaintext,
+            all,
+        } => {
+            if all {
+                let games = match launcher {
+                    Launcher::Citra => pandora::launchers::citra::find_citra_games()?,
+                    Launcher::Dolphin => pandora::launchers::dolphin::find_dolphin_games()?,
+                    Launcher::Pcsx2 => pandora::launchers::pcsx2::find_pcsx2_games()?,
+                    Launcher::Steam => pandora::launchers::steam::find_steam_games()?,
+                    Launcher::Torzu => pandora::launchers::torzu::find_torzu_games()?,
+                    Launcher::Yuzu => pandora::launchers::yuzu::find_yuzu_games()?,
+                };
+
+                println!("Found {} games for {}", games.len(), launcher);
+                for g in &games {
+                    println!("  - {}", g.name);
+                    pandora::backup::backup(launcher, &g.name, encrypt, keep_plaintext)?;
+                }
+            } else if let Some(game_name) = game {
+                // Backup specific game
+                pandora::backup::backup(launcher, &game_name, encrypt, keep_plaintext)?;
+            } else {
+                // Interactive selection
+                let games = match launcher {
+                    Launcher::Citra => pandora::launchers::citra::find_citra_games()?,
+                    Launcher::Dolphin => pandora::launchers::dolphin::find_dolphin_games()?,
+                    Launcher::Pcsx2 => pandora::launchers::pcsx2::find_pcsx2_games()?,
+                    Launcher::Steam => pandora::launchers::steam::find_steam_games()?,
+                    Launcher::Torzu => pandora::launchers::torzu::find_torzu_games()?,
+                    Launcher::Yuzu => pandora::launchers::yuzu::find_yuzu_games()?,
+                };
+
+                if games.is_empty() {
+                    println!("No games found for {}", launcher);
+                    return Ok(());
+                }
+
+                println!("Available games for {}:", launcher);
+                for (i, g) in games.iter().enumerate() {
+                    println!("  {}: {}", i + 1, g.name);
+                }
+
+                use std::io::{self, Write};
+                print!("Enter number or name: ");
+                io::stdout().flush()?;
+
+                let mut input = String::new();
+                io::stdin().read_line(&mut input)?;
+                let input = input.trim();
+
+                let selected = if let Ok(num) = input.parse::<usize>() {
+                    games
+                        .get(num - 1)
+                        .ok_or_else(|| anyhow::anyhow!("Invalid selection"))?
+                } else {
+                    games
+                        .iter()
+                        .find(|g| g.name.eq_ignore_ascii_case(input))
+                        .ok_or_else(|| anyhow::anyhow!("Game '{}' not found", input))?
+                };
+
+                pandora::backup::backup(launcher, &selected.name, encrypt, keep_plaintext)?;
+            }
+        }
         Commands::Restore {
             launcher,
             game,
-            backup,
-        } => backup::restore(launcher, &game, backup.as_deref())?,
+            backup_id,
+            decrypt,
+        } => {
+            pandora::backup::restore(launcher, &game, backup_id.as_deref(), decrypt)?;
+        }
     }
 
     Ok(())
