@@ -1,8 +1,11 @@
 # Pandora
 
 <div align="center">
-![Image](assets/logo-med.png)
+
+![Image](assets/logo-med.png "Pandora")
+
 Store your gamesaves in Pandora's Box.
+
 </div>
 
 
