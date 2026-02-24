@@ -37,9 +37,10 @@ pub enum Commands {
         )]
         decrypt: bool,
     },
+    Tui,
 }
 
-#[derive(Clone, Copy, Debug, ValueEnum)]
+#[derive(Clone, Copy, Debug, ValueEnum, PartialEq, Eq)]
 pub enum Launcher {
     Citra,
     Dolphin,

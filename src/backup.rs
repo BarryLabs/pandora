@@ -21,7 +21,7 @@ fn get_backup_dir(launcher: Launcher, game: &str) -> Result<PathBuf> {
     Ok(base)
 }
 
-fn find_games(launcher: Launcher) -> Result<Vec<Game>> {
+pub fn find_games(launcher: Launcher) -> Result<Vec<Game>> {
     match launcher {
         Launcher::Citra => citra::find_citra_games(),
         Launcher::Dolphin => dolphin::find_dolphin_games(),

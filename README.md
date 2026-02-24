@@ -2,25 +2,26 @@
 
 <div align="center">
 
-![Image](assets/logo-med.png "Pandora")
+![Image](assets/logo.png "Pandora")
 
 Store your gamesaves in Pandora's Box.
 
 </div>
 
-
 ## Features
 
-> [!note]
-> More features to come!
+>[!note]
+>Backups are stored in `~/.local/share/pandora/backups/{launcher}/{game}/` on linux and `C:\Users\{Username}\AppData\Roaming\pandora\backups\{launcher}\{game}\
+` on windows.
 
 - [x] Source Detection
 - [x] Zip Archival
-- [x] Encryption?
-- [ ] Network Storage Support?
+- [x] Encryption
 
-- [ ] TUI?
-- [ ] GUI?
+- [x] TUI
+- [ ] GUI
+
+- [ ] Network
 
 ## Sources
 
@@ -41,6 +42,7 @@ Store your gamesaves in Pandora's Box.
 - [ ] RetroArch
 - [ ] DuckStation
 - [ ] mupen64plus
+- [ ] Epic
 
 ## Installation
 
@@ -62,7 +64,6 @@ pandora list
 
 # List games for a specific launcher
 pandora list steam
-pandora list dolphin
 
 # Backup a game (latest save)
 pandora backup steam "Elden Ring"
@@ -71,15 +72,22 @@ pandora backup steam "Elden Ring"
 pandora restore steam "Elden Ring"
 
 # Restore specific backup
-pandora restore steam "Elden Ring" --backup 20240115_143022
+pandora restore steam "Elden Ring" 20240115_143022
+
+# Encrypt backup
+pandora backup -e steam "Elden Ring"
+
+# Restore encrypted backup
+pandora restore steam "Elden Ring"
 ```
 
-Backups are stored in `~/.local/share/pandora/backups/<launcher>/<game>/`.
+## Configuration
 
-## Environment Variables
+
+### Environment Variables
 
 Override auto-detection for non-standard installs:
 
 ```bash
-STEAM_PATH=/mnt/games/Steam
+STEAM_PATH=/mnt/games/steam
 ```

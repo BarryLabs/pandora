@@ -131,6 +131,9 @@ fn main() -> Result<()> {
         } => {
             pandora::backup::restore(launcher, &game, backup_id.as_deref(), decrypt)?;
         }
+        Commands::Tui => {
+            pandora::tui::run_tui()?;
+        }
     }
 
     Ok(())

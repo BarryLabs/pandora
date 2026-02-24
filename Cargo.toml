@@ -1,6 +1,6 @@
 [package]
 name = "pandora"
-version = "0.2.0"
+version = "0.3.0"
 authors = ["Chandler Barry <chandler@barrylabs.cc>"]
 edition = "2024"
 description = "Gaming Portability Tool"
@@ -11,8 +11,12 @@ argon2 = "0.5.3"
 chacha20poly1305 = "0.10.1"
 chrono = "0.4.43"
 clap = { version = "4.5.57", features = ["derive"] }
+crossterm = "0.29.0"
 dirs = "6.0.0"
+# eframe = { version = "0.33.3", features = ["default"] }
+# egui = "0.33.3"
 rand = "0.10.0"
+ratatui = "0.30.0"
 rpassword = "7.4.0"
 steamlocate = "2.0.1"
 tempfile = "3.25.0"

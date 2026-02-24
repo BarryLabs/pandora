@@ -23,7 +23,7 @@
           inherit system overlays;
         };
         config = {
-          packageVersion = "0.2.0";
+          packageVersion = "0.3.0";
           packageName = "pandora";
         };
         rustVersion = pkgs.rust-bin.stable.latest.default;
@@ -57,10 +57,6 @@
             ];
             User = "1000:1000";
           };
-          # fakeRootCommands = ''
-          #   mkdir -p ./tmp ./home
-          #   chmod 777 ./tmp
-          # '';
         };
         windows =
           let
@@ -114,9 +110,9 @@
       {
         packages = {
           default = rustBuild;
-          windows = windows;
-          musl = musl;
           docker = dockerImage;
+          musl = musl;
+          windows = windows;
         };
         devShells.default =
           with pkgs;

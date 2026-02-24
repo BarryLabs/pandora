@@ -1,8 +1,8 @@
 pub mod models;
 
 pub mod cli;
-// pub mod tui;
 // pub mod gui;
+pub mod tui;
 
 pub mod backup;
 pub mod crypto;
@@ -15,6 +15,4 @@ pub mod launchers {
     pub mod steam;
     pub mod torzu;
     pub mod yuzu;
-
-    pub use crate::models::Game;
 }
