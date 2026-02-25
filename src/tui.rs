@@ -74,14 +74,54 @@ enum MessageType {
 
 impl App {
     fn new() -> Result<Self> {
-        let launchers = vec![
-            (Launcher::Citra, "🎮 Citra".to_string()),
+        let candidates = vec![
+            (Launcher::Citra, "👻 Citra".to_string()),
             (Launcher::Dolphin, "🐬 Dolphin".to_string()),
-            (Launcher::Pcsx2, "👻 PCSX2".to_string()),
+            (Launcher::Pcsx2, "🎮 PCSX2".to_string()),
             (Launcher::Steam, "🚂 Steam".to_string()),
             (Launcher::Torzu, "🍃 Torzu".to_string()),
             (Launcher::Yuzu, "🍋 Yuzu".to_string()),
         ];
+
+        let mut launchers = Vec::new();
+        for (launcher, name) in candidates {
+            let has_games = match launcher {
+                Launcher::Citra => launchers::citra::find_citra_games()
+                    .map(|g| !g.is_empty())
+                    .unwrap_or(false),
+                Launcher::Dolphin => launchers::dolphin::find_dolphin_games()
+                    .map(|g| !g.is_empty())
+                    .unwrap_or(false),
+                Launcher::Pcsx2 => launchers::pcsx2::find_pcsx2_games()
+                    .map(|g| !g.is_empty())
+                    .unwrap_or(false),
+                Launcher::Steam => launchers::steam::find_steam_games()
+                    .map(|g| !g.is_empty())
+                    .unwrap_or(false),
+                Launcher::Torzu => launchers::torzu::find_torzu_games()
+                    .map(|g| !g.is_empty())
+                    .unwrap_or(false),
+                Launcher::Yuzu => launchers::yuzu::find_yuzu_games()
+                    .map(|g| !g.is_empty())
+                    .unwrap_or(false),
+            };
+
+            if has_games {
+                launchers.push((launcher, name.to_string()));
+            }
+        }
+
+        let (message, _msg_type) = if launchers.is_empty() {
+            (
+                Some(
+                    "No save files detected for any launcher ✨\nInstall games or check paths."
+                        .to_string(),
+                ),
+                MessageType::Error,
+            )
+        } else {
+            (None, MessageType::Info)
+        };
 
         Ok(Self {
             screen: Screen::Launchers,
@@ -89,7 +129,7 @@ impl App {
             selected_launcher: 0,
             games: vec![],
             selected_game: 0,
-            message: None,
+            message,
             message_type: MessageType::Info,
             show_popup: false,
             popup_input: String::new(),
@@ -423,6 +463,14 @@ impl App {
     }
 
     fn draw_launchers(&self, frame: &mut Frame, area: Rect) {
+        if self.launchers.is_empty() {
+            let msg = Paragraph::new("No launchers with saves detected!\n\nMake sure you have:\n• Games installed in standard locations\n• Played at least once (save directories created)\n• Proper emulator configurations")
+                    .style(Style::default().fg(theme::TEXT))
+                    .alignment(Alignment::Center);
+            frame.render_widget(msg, area);
+            return;
+        }
+
         let items: Vec<ListItem> = self
             .launchers
             .iter()
@@ -445,7 +493,7 @@ impl App {
                 Block::default()
                     .borders(Borders::ALL)
                     .border_type(BorderType::Rounded)
-                    .title(" Select Launcher ")
+                    .title(format!("Launchers Found: {}", self.launchers.len()))
                     .border_style(Style::default().fg(theme::LAVENDER)),
             )
             .highlight_symbol("❀ ");
