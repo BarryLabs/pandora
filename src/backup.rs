@@ -54,6 +54,7 @@ pub fn backup(
     game: &str,
     encrypt: bool,
     keep_plaintext: bool,
+    password: Option<&str>,
 ) -> Result<PathBuf> {
     let games = find_games(launcher)?;
     let target = games
@@ -65,8 +66,6 @@ pub fn backup(
     let timestamp = Local::now().format("%Y%m%d_%H%M%S");
     let zip_file = backup_dir.join(format!("{}.zip", timestamp));
 
-    println!("Backing up {}...", target.name);
-
     if target.save_path.is_file() {
         backup_single_file(&target.save_path, &zip_file)?;
     } else {
@@ -74,12 +73,13 @@ pub fn backup(
     }
 
     if !encrypt {
-        println!("Created: {}", zip_file.display());
         return Ok(zip_file);
     }
 
-    println!("Encrypting backup...");
-    let pass = crypto::get_password_confirm().context("Failed to get encryption password")?;
+    let pass = match password {
+        Some(p) => p.to_string(),
+        None => crypto::get_password_confirm().context("Failed to get encryption password")?,
+    };
     let enc_path = zip_file.with_extension("zip.enc");
 
     crypto::encrypt_file(&zip_file, &enc_path, &pass)?;
@@ -87,10 +87,8 @@ pub fn backup(
     if !keep_plaintext {
         fs::remove_file(&zip_file)
             .with_context(|| format!("Failed to remove plaintext: {}", zip_file.display()))?;
-        println!("Removed plaintext archive");
     }
 
-    println!("Created: {}", enc_path.display());
     Ok(enc_path)
 }
 
@@ -99,6 +97,7 @@ pub fn restore(
     game: &str,
     backup_id: Option<&str>,
     force_decrypt: bool,
+    password: Option<&str>,
 ) -> Result<()> {
     let games = find_games(launcher)?;
     let target = games
@@ -140,10 +139,10 @@ pub fn restore(
 
     let (zip_path, _temp): (PathBuf, Option<tempfile::NamedTempFile>) =
         if is_encrypted || force_decrypt {
-            if is_encrypted {
-                println!("Decrypting archive...");
-            }
-            let pass = crypto::get_password().context("Failed to get decryption password")?;
+            let pass = match password {
+                Some(p) => p.to_string(),
+                None => crypto::get_password().context("Failed to get decryption password")?,
+            };
             let temp = tempfile::NamedTempFile::with_suffix(".zip")?;
             let temp_path = temp.path().to_path_buf();
             crypto::decrypt_file(&backup_file, &temp_path, &pass)
@@ -157,7 +156,6 @@ pub fn restore(
     let safety_path = backup_dir.join(format!("auto_pre_restore_{}.zip", timestamp));
 
     if target.save_path.exists() {
-        println!("Creating safety backup...");
         if target.save_path.is_file() {
             backup_single_file(&target.save_path, &safety_path)?;
         } else {
@@ -174,22 +172,16 @@ pub fn restore(
         .context("Invalid save path: no parent directory")?;
 
     if !parent_dir.exists() {
-        println!("Creating parent directory: {}", parent_dir.display());
         fs::create_dir_all(parent_dir)
             .with_context(|| format!("Failed to create directory: {}", parent_dir.display()))?;
     }
 
     if is_file_backup {
-        println!(
-            "Restoring memory card/file to {}...",
-            target.save_path.display()
-        );
         if target.save_path.exists() {
             fs::remove_file(&target.save_path)?;
         }
         unzip_file(&zip_path, parent_dir)?;
     } else {
-        println!("Restoring directory to {}...", target.save_path.display());
         if target.save_path.exists() {
             clear_dir(&target.save_path)?;
         } else {
@@ -198,10 +190,5 @@ pub fn restore(
         unzip_file(&zip_path, &target.save_path)?;
     }
 
-    println!(
-        "Restore complete: {} -> {}",
-        backup_file.display(),
-        target.save_path.display()
-    );
     Ok(())
 }

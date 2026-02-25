@@ -58,11 +58,12 @@ pub struct App {
     current_action: Option<Action>,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, PartialEq)]
 enum PopupMode {
     None,
     Encrypt,
     Decrypt,
+    Result { message: String, is_error: bool },
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -196,27 +197,40 @@ impl App {
         }
     }
 
+    fn show_result(&mut self, message: String, is_error: bool) {
+        self.show_popup = true;
+        self.popup_mode = PopupMode::Result { message, is_error };
+    }
+
     fn handle_popup_input(&mut self, key: KeyCode) -> Result<bool> {
-        match key {
-            KeyCode::Esc => {
-                self.close_popup();
-                Ok(true)
-            }
-            KeyCode::Enter => {
-                if let Some(action) = self.current_action {
-                    self.execute_action(action)?;
+        match &self.popup_mode {
+            PopupMode::Result { .. } => {
+                if key == KeyCode::Enter || key == KeyCode::Esc {
+                    self.close_popup();
                 }
-                self.close_popup();
                 Ok(true)
             }
-            KeyCode::Char(c) => {
-                self.popup_input.push(c);
-                Ok(true)
-            }
-            KeyCode::Backspace => {
-                self.popup_input.pop();
-                Ok(true)
-            }
+            PopupMode::Encrypt | PopupMode::Decrypt => match key {
+                KeyCode::Esc => {
+                    self.close_popup();
+                    Ok(true)
+                }
+                KeyCode::Enter => {
+                    if let Some(action) = self.current_action {
+                        self.execute_action(action)?;
+                    }
+                    Ok(true)
+                }
+                KeyCode::Char(c) => {
+                    self.popup_input.push(c);
+                    Ok(true)
+                }
+                KeyCode::Backspace => {
+                    self.popup_input.pop();
+                    Ok(true)
+                }
+                _ => Ok(true),
+            },
             _ => Ok(true),
         }
     }
@@ -232,12 +246,14 @@ impl App {
         match key {
             KeyCode::Char('1') => self.initiate_action(Action::BackupPlain),
             KeyCode::Char('2') => {
+                self.popup_input.clear();
                 self.show_popup = true;
                 self.popup_mode = PopupMode::Encrypt;
                 self.current_action = Some(Action::BackupEncrypted);
             }
             KeyCode::Char('3') => self.initiate_action(Action::RestoreLatest),
             KeyCode::Char('4') => {
+                self.popup_input.clear();
                 self.show_popup = true;
                 self.popup_mode = PopupMode::Decrypt;
                 self.current_action = Some(Action::RestoreDecrypt);
@@ -270,7 +286,7 @@ impl App {
 
     fn execute_action(&mut self, action: Action) -> Result<()> {
         if self.games.is_empty() {
-            self.set_message("No game selected".to_string(), MessageType::Error);
+            self.show_result("No game selected".to_string(), true);
             return Ok(());
         }
 
@@ -278,64 +294,84 @@ impl App {
         let game_name = self.games[self.selected_game].name.clone();
 
         match action {
-            Action::BackupPlain => {
-                self.set_message(format!("Backing up {}...", game_name), MessageType::Info);
-                match backup::backup(launcher, &game_name, false, false) {
-                    Ok(path) => self.set_message(
-                        format!("✓ Saved to {}", path.file_name().unwrap().to_string_lossy()),
-                        MessageType::Success,
-                    ),
-                    Err(e) => {
-                        self.set_message(format!("✗ Backup failed: {}", e), MessageType::Error)
-                    }
+            Action::BackupPlain => match backup::backup(launcher, &game_name, false, false, None) {
+                Ok(path) => {
+                    let filename = path
+                        .file_name()
+                        .map(|n| n.to_string_lossy())
+                        .unwrap_or_else(|| "unknown".into());
+                    self.show_result(
+                        format!(
+                            "✓ Backup successful!\n\nSaved: {}\n\nPress Enter to close",
+                            filename
+                        ),
+                        false,
+                    );
                 }
-            }
+                Err(e) => {
+                    self.show_result(
+                        format!("✗ Backup failed:\n{}\n\nPress Enter to close", e),
+                        true,
+                    );
+                }
+            },
             Action::BackupEncrypted => {
-                if self.popup_input.len() < 1 {
-                    self.set_message("Password required".to_string(), MessageType::Error);
+                if self.popup_input.is_empty() {
+                    self.show_result(
+                        "Password cannot be empty\n\nPress Enter to close".to_string(),
+                        true,
+                    );
                     return Ok(());
                 }
-                self.set_message(
-                    format!("Encrypting backup of {}...", game_name),
-                    MessageType::Info,
-                );
-                match backup::backup(launcher, &game_name, true, false) {
-                    Ok(path) => self.set_message(
-                        format!(
-                            "🔒 Encrypted: {}",
-                            path.file_name().unwrap().to_string_lossy()
-                        ),
-                        MessageType::Success,
-                    ),
-                    Err(e) => self.set_message(format!("✗ Error: {}", e), MessageType::Error),
+                match backup::backup(launcher, &game_name, true, false, Some(&self.popup_input)) {
+                    Ok(path) => {
+                        let filename = path
+                            .file_name()
+                            .map(|n| n.to_string_lossy())
+                            .unwrap_or_else(|| "unknown".into());
+                        self.show_result(
+                            format!("🔒 Encrypted backup successful!\n\nSaved: {}\n\nPress Enter to close", filename),
+                            false
+                        );
+                    }
+                    Err(e) => {
+                        self.show_result(
+                            format!("✗ Encryption failed:\n{}\n\nPress Enter to close", e),
+                            true,
+                        );
+                    }
                 }
             }
             Action::RestoreLatest => {
-                self.set_message(format!("Restoring {}...", game_name), MessageType::Info);
-                match backup::restore(launcher, &game_name, None, false) {
+                match backup::restore(launcher, &game_name, None, false, None) {
                     Ok(_) => {
-                        self.set_message("✓ Restore complete!".to_string(), MessageType::Success)
+                        self.show_result("✓ Restore complete!\nYour save has been restored.\n\nPress Enter to close".to_string(), false);
                     }
                     Err(e) => {
-                        self.set_message(format!("✗ Restore failed: {}", e), MessageType::Error)
+                        self.show_result(
+                            format!("✗ Restore failed:\n{}\n\nPress Enter to close", e),
+                            true,
+                        );
                     }
                 }
             }
             Action::RestoreDecrypt => {
-                if self.popup_input.len() < 1 {
-                    self.set_message("Password required".to_string(), MessageType::Error);
+                if self.popup_input.is_empty() {
+                    self.show_result(
+                        "Password cannot be empty\n\nPress Enter to close".to_string(),
+                        true,
+                    );
                     return Ok(());
                 }
-                self.set_message(
-                    format!("Decrypting and restoring {}...", game_name),
-                    MessageType::Info,
-                );
-                match backup::restore(launcher, &game_name, None, true) {
+                match backup::restore(launcher, &game_name, None, true, Some(&self.popup_input)) {
                     Ok(_) => {
-                        self.set_message("✓ Restore complete!".to_string(), MessageType::Success)
+                        self.show_result("✓ Restore complete!\nYour save has been restored.\n\nPress Enter to close".to_string(), false);
                     }
                     Err(e) => {
-                        self.set_message(format!("✗ Decryption failed: {}", e), MessageType::Error)
+                        self.show_result(
+                            format!("✗ Decryption failed:\n{}\n\nPress Enter to close", e),
+                            true,
+                        );
                     }
                 }
             }
@@ -566,14 +602,14 @@ impl App {
                         .fg(theme::HIGHLIGHT)
                         .add_modifier(Modifier::BOLD),
                 ),
-                Span::raw(". 💾 Backup (plain)           "),
+                Span::raw(". 💾 Backup Plain           "),
                 Span::styled(
                     "2",
                     Style::default()
                         .fg(theme::HIGHLIGHT)
                         .add_modifier(Modifier::BOLD),
                 ),
-                Span::raw(". 🔒 Backup (encrypted)"),
+                Span::raw(". 🔒 Backup Encrypted"),
             ]),
             Line::from(vec![
                 Span::styled(
@@ -582,14 +618,14 @@ impl App {
                         .fg(theme::HIGHLIGHT)
                         .add_modifier(Modifier::BOLD),
                 ),
-                Span::raw(". 📂 Restore latest            "),
+                Span::raw(". 📂 Restore Latest plain      "),
                 Span::styled(
                     "4",
                     Style::default()
                         .fg(theme::HIGHLIGHT)
                         .add_modifier(Modifier::BOLD),
                 ),
-                Span::raw(". 🔓 Restore (decrypt)"),
+                Span::raw(". 🔓 Restore Latest Encrypted"),
             ]),
         ];
 
@@ -607,30 +643,76 @@ impl App {
     }
 
     fn draw_popup(&self, frame: &mut Frame) {
-        let area = frame.area();
-        let popup_area = Rect::new(area.width / 4, area.height / 2 - 3, area.width / 2, 6);
+        let area = frame.size();
+        let popup_area = Rect::new(area.width / 4, area.height / 2 - 5, area.width / 2, 10);
 
         frame.render_widget(Clear, popup_area);
 
-        let title = match self.popup_mode {
-            PopupMode::Encrypt => " 🔐 Encrypt ",
-            PopupMode::Decrypt => " 🔓 Decrypt ",
-            _ => " Input ",
-        };
+        match &self.popup_mode {
+            PopupMode::Result { message, is_error } => {
+                let color = if *is_error {
+                    theme::ERROR
+                } else {
+                    theme::SUCCESS
+                };
+                let title = if *is_error {
+                    " ✗ Error "
+                } else {
+                    " ✓ Success "
+                };
 
-        let content = format!("Enter password:\n{}\n", "*".repeat(self.popup_input.len()));
+                let paragraph = Paragraph::new(message.as_str())
+                    .style(Style::default().fg(color))
+                    .alignment(Alignment::Center)
+                    .wrap(ratatui::widgets::Wrap { trim: true })
+                    .block(
+                        Block::default()
+                            .borders(Borders::ALL)
+                            .border_type(BorderType::Rounded)
+                            .title(title)
+                            .border_style(Style::default().fg(color)),
+                    );
 
-        let popup = Paragraph::new(content)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Rounded)
-                    .title(title)
-                    .border_style(Style::default().fg(theme::PINK)),
-            )
-            .alignment(Alignment::Center);
+                frame.render_widget(paragraph, popup_area);
+            }
+            PopupMode::Encrypt => {
+                let content = format!(
+                    "Enter encryption password:\n\n{}\n\nPress Enter to confirm",
+                    "*".repeat(self.popup_input.len())
+                );
 
-        frame.render_widget(popup, popup_area);
+                let popup = Paragraph::new(content)
+                    .block(
+                        Block::default()
+                            .borders(Borders::ALL)
+                            .border_type(BorderType::Rounded)
+                            .title(" 🔐 Encrypt ")
+                            .border_style(Style::default().fg(theme::PINK)),
+                    )
+                    .alignment(Alignment::Center);
+
+                frame.render_widget(popup, popup_area);
+            }
+            PopupMode::Decrypt => {
+                let content = format!(
+                    "Enter decryption password:\n\n{}\n\nPress Enter to confirm",
+                    "*".repeat(self.popup_input.len())
+                );
+
+                let popup = Paragraph::new(content)
+                    .block(
+                        Block::default()
+                            .borders(Borders::ALL)
+                            .border_type(BorderType::Rounded)
+                            .title(" 🔓 Decrypt ")
+                            .border_style(Style::default().fg(theme::PINK)),
+                    )
+                    .alignment(Alignment::Center);
+
+                frame.render_widget(popup, popup_area);
+            }
+            _ => {}
+        }
     }
 }
 

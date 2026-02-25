@@ -62,6 +62,22 @@ fn main() -> Result<()> {
             keep_plaintext,
             all,
         } => {
+            let password_string = if encrypt {
+                use std::io::{self, Write};
+                print!("Enter encryption password: ");
+                io::stdout().flush()?;
+                let mut pass = String::new();
+                io::stdin().read_line(&mut pass)?;
+                let pass = pass.trim();
+                if pass.is_empty() {
+                    anyhow::bail!("Password cannot be empty");
+                }
+                Some(pass.to_string())
+            } else {
+                None
+            };
+            let password = password_string.as_deref();
+
             if all {
                 let games = match launcher {
                     Launcher::Citra => pandora::launchers::citra::find_citra_games()?,
@@ -75,13 +91,11 @@ fn main() -> Result<()> {
                 println!("Found {} games for {}", games.len(), launcher);
                 for g in &games {
                     println!("  - {}", g.name);
-                    pandora::backup::backup(launcher, &g.name, encrypt, keep_plaintext)?;
+                    pandora::backup::backup(launcher, &g.name, encrypt, keep_plaintext, password)?;
                 }
             } else if let Some(game_name) = game {
-                // Backup specific game
-                pandora::backup::backup(launcher, &game_name, encrypt, keep_plaintext)?;
+                pandora::backup::backup(launcher, &game_name, encrypt, keep_plaintext, password)?;
             } else {
-                // Interactive selection
                 let games = match launcher {
                     Launcher::Citra => pandora::launchers::citra::find_citra_games()?,
                     Launcher::Dolphin => pandora::launchers::dolphin::find_dolphin_games()?,
@@ -120,7 +134,13 @@ fn main() -> Result<()> {
                         .ok_or_else(|| anyhow::anyhow!("Game '{}' not found", input))?
                 };
 
-                pandora::backup::backup(launcher, &selected.name, encrypt, keep_plaintext)?;
+                pandora::backup::backup(
+                    launcher,
+                    &selected.name,
+                    encrypt,
+                    keep_plaintext,
+                    password,
+                )?;
             }
         }
         Commands::Restore {
@@ -129,7 +149,23 @@ fn main() -> Result<()> {
             backup_id,
             decrypt,
         } => {
-            pandora::backup::restore(launcher, &game, backup_id.as_deref(), decrypt)?;
+            let password_string = if decrypt {
+                use std::io::{self, Write};
+                print!("Enter decryption password: ");
+                io::stdout().flush()?;
+                let mut pass = String::new();
+                io::stdin().read_line(&mut pass)?;
+                let pass = pass.trim();
+                if pass.is_empty() {
+                    anyhow::bail!("Password cannot be empty");
+                }
+                Some(pass.to_string())
+            } else {
+                None
+            };
+            let password = password_string.as_deref();
+
+            pandora::backup::restore(launcher, &game, backup_id.as_deref(), decrypt, password)?;
         }
         Commands::Tui => {
             pandora::tui::run_tui()?;
