@@ -48,7 +48,7 @@ Store your gamesaves in Pandora's Box.
 
 ### Binaries
 
-Download the latest release for your platform from the [Codeberg Releases](https://codeberg.org/BarryLabs/pandora/releases) page.
+Download the latest release for your platform from the [Pandora Releases](https://codeberg.org/BarryLabs/pandora/releases) page.
 
 ### Source Code
 
@@ -59,6 +59,9 @@ cargo build --release
 ## Usage
 
 ```bash
+# Launch TUI
+pandora tui
+
 # List detected game sources
 pandora list
 
@@ -82,7 +85,6 @@ pandora restore steam "Elden Ring"
 ```
 
 ## Configuration
-
 
 ### Environment Variables
 

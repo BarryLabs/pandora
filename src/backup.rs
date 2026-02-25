@@ -192,3 +192,28 @@ pub fn restore(
 
     Ok(())
 }
+
+pub fn list_backups(launcher: Launcher, game: &str) -> Result<Vec<(String, bool)>> {
+    let backup_dir = get_backup_dir(launcher, game)?;
+    let mut backups = Vec::new();
+
+    let entries = match std::fs::read_dir(&backup_dir) {
+        Ok(e) => e,
+        Err(_) => return Ok(backups),
+    };
+
+    for entry in entries.filter_map(|e| e.ok()) {
+        let name = entry.file_name().to_string_lossy().to_string();
+
+        if name.ends_with(".zip.enc") {
+            let id = name.trim_end_matches(".zip.enc").to_string();
+            backups.push((id, true));
+        } else if name.ends_with(".zip") {
+            let id = name.trim_end_matches(".zip").to_string();
+            backups.push((id, false));
+        }
+    }
+
+    backups.sort_by(|a, b| b.0.cmp(&a.0));
+    Ok(backups)
+}

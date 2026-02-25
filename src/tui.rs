@@ -42,6 +42,7 @@ enum Action {
     BackupEncrypted,
     RestoreLatest,
     RestoreDecrypt,
+    RestoreSpecific,
 }
 
 pub struct App {
@@ -56,6 +57,10 @@ pub struct App {
     popup_input: String,
     popup_mode: PopupMode,
     current_action: Option<Action>,
+    selected_action: usize,
+    available_backups: Vec<(String, bool)>,
+    selected_backup: usize,
+    pending_backup: Option<(String, bool)>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -63,6 +68,7 @@ enum PopupMode {
     None,
     Encrypt,
     Decrypt,
+    SelectBackup,
     Result { message: String, is_error: bool },
 }
 
@@ -136,6 +142,10 @@ impl App {
             popup_input: String::new(),
             popup_mode: PopupMode::None,
             current_action: None,
+            selected_action: 0,
+            available_backups: vec![],
+            selected_backup: 0,
+            pending_backup: None,
         })
     }
 
@@ -163,6 +173,16 @@ impl App {
             );
         }
 
+        Ok(())
+    }
+
+    fn load_available_backups(&mut self) -> Result<()> {
+        if self.games.is_empty() {
+            return Ok(());
+        }
+        let launcher = self.launchers[self.selected_launcher].0;
+        let game_name = &self.games[self.selected_game].name;
+        self.available_backups = backup::list_backups(launcher, game_name)?;
         Ok(())
     }
 
@@ -210,9 +230,41 @@ impl App {
                 }
                 Ok(true)
             }
+            PopupMode::SelectBackup => {
+                match key {
+                    KeyCode::Esc => self.close_popup(),
+                    KeyCode::Down | KeyCode::Char('j') => {
+                        self.selected_backup =
+                            (self.selected_backup + 1) % self.available_backups.len();
+                    }
+                    KeyCode::Up | KeyCode::Char('k') => {
+                        self.selected_backup = if self.selected_backup == 0 {
+                            self.available_backups.len() - 1
+                        } else {
+                            self.selected_backup - 1
+                        };
+                    }
+                    KeyCode::Enter => {
+                        let (backup_id, is_encrypted) =
+                            self.available_backups[self.selected_backup].clone();
+                        self.pending_backup = Some((backup_id, is_encrypted));
+
+                        if is_encrypted {
+                            self.popup_input.clear();
+                            self.popup_mode = PopupMode::Decrypt;
+                        } else {
+                            self.execute_action(Action::RestoreSpecific)?;
+                        }
+                    }
+                    _ => {}
+                }
+                Ok(true)
+            }
+
             PopupMode::Encrypt | PopupMode::Decrypt => match key {
                 KeyCode::Esc => {
                     self.close_popup();
+                    self.pending_backup = None;
                     Ok(true)
                 }
                 KeyCode::Enter => {
@@ -244,20 +296,76 @@ impl App {
 
     fn handle_action_keys(&mut self, key: KeyCode) -> Result<()> {
         match key {
-            KeyCode::Char('1') => self.initiate_action(Action::BackupPlain),
+            KeyCode::Char('1') => {
+                self.selected_action = 0;
+                self.initiate_action(Action::BackupPlain);
+            }
             KeyCode::Char('2') => {
+                self.selected_action = 1;
                 self.popup_input.clear();
                 self.show_popup = true;
                 self.popup_mode = PopupMode::Encrypt;
                 self.current_action = Some(Action::BackupEncrypted);
             }
-            KeyCode::Char('3') => self.initiate_action(Action::RestoreLatest),
+            KeyCode::Char('3') => {
+                self.selected_action = 2;
+                self.initiate_action(Action::RestoreLatest);
+            }
             KeyCode::Char('4') => {
+                self.selected_action = 3;
                 self.popup_input.clear();
                 self.show_popup = true;
                 self.popup_mode = PopupMode::Decrypt;
                 self.current_action = Some(Action::RestoreDecrypt);
             }
+            KeyCode::Char('5') => {
+                self.selected_action = 4;
+                self.load_available_backups()?;
+                if self.available_backups.is_empty() {
+                    self.show_result("No backups found for this game".to_string(), true);
+                } else {
+                    self.selected_backup = 0;
+                    self.show_popup = true;
+                    self.popup_mode = PopupMode::SelectBackup;
+                    self.current_action = Some(Action::RestoreSpecific);
+                }
+            }
+
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.selected_action = (self.selected_action + 1) % 5;
+            }
+            KeyCode::Up | KeyCode::Char('k') => {
+                self.selected_action = (self.selected_action + 4) % 5;
+            }
+            KeyCode::Enter => match self.selected_action {
+                0 => self.initiate_action(Action::BackupPlain),
+                1 => {
+                    self.popup_input.clear();
+                    self.show_popup = true;
+                    self.popup_mode = PopupMode::Encrypt;
+                    self.current_action = Some(Action::BackupEncrypted);
+                }
+                2 => self.initiate_action(Action::RestoreLatest),
+                3 => {
+                    self.popup_input.clear();
+                    self.show_popup = true;
+                    self.popup_mode = PopupMode::Decrypt;
+                    self.current_action = Some(Action::RestoreDecrypt);
+                }
+                4 => {
+                    self.load_available_backups()?;
+                    if self.available_backups.is_empty() {
+                        self.show_result("No backups found".to_string(), true);
+                    } else {
+                        self.selected_backup = 0;
+                        self.show_popup = true;
+                        self.popup_mode = PopupMode::SelectBackup;
+                        self.current_action = Some(Action::RestoreSpecific);
+                    }
+                }
+                _ => {}
+            },
+
             KeyCode::Char('b') | KeyCode::Backspace => self.go_back(),
             _ => {}
         }
@@ -375,6 +483,55 @@ impl App {
                     }
                 }
             }
+            Action::RestoreSpecific => {
+                let (backup_id, needs_decrypt) = match self.pending_backup.take() {
+                    Some(b) => b,
+                    None => {
+                        self.show_result("Error: No backup selected".to_string(), true);
+                        return Ok(());
+                    }
+                };
+
+                if needs_decrypt && self.popup_input.is_empty() {
+                    self.show_result(
+                        "Password cannot be empty\n\nPress Enter to close".to_string(),
+                        true,
+                    );
+                    return Ok(());
+                }
+
+                let password = if needs_decrypt {
+                    Some(self.popup_input.as_str())
+                } else {
+                    None
+                };
+
+                match backup::restore(
+                    launcher,
+                    &game_name,
+                    Some(&backup_id),
+                    needs_decrypt,
+                    password,
+                ) {
+                    Ok(_) => {
+                        let msg = if needs_decrypt {
+                            format!(
+                                "✓ Restored: {}\n(Decrypted and restored)\n\nPress Enter to close",
+                                backup_id
+                            )
+                        } else {
+                            format!("✓ Restored: {}\n\nPress Enter to close", backup_id)
+                        };
+                        self.show_result(msg, false);
+                    }
+                    Err(e) => {
+                        self.show_result(
+                            format!("✗ Restore failed:\n{}\n\nPress Enter to close", e),
+                            true,
+                        );
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -437,9 +594,7 @@ impl App {
                     self.screen = Screen::Actions;
                 }
             }
-            Screen::Actions => {
-                // Actions selected via number keys, Enter does nothing or repeats last action
-            }
+            _ => {}
         }
         Ok(())
     }
@@ -584,62 +739,43 @@ impl App {
             &self.games[self.selected_game].name
         };
 
-        let text = vec![
-            Line::from(vec![
-                Span::raw("Selected: "),
-                Span::styled(
-                    game_name,
-                    Style::default()
-                        .fg(theme::PINK)
-                        .add_modifier(Modifier::BOLD),
-                ),
-            ]),
-            Line::from(""),
-            Line::from(vec![
-                Span::styled(
-                    "1",
-                    Style::default()
-                        .fg(theme::HIGHLIGHT)
-                        .add_modifier(Modifier::BOLD),
-                ),
-                Span::raw(". 💾 Backup Plain           "),
-                Span::styled(
-                    "2",
-                    Style::default()
-                        .fg(theme::HIGHLIGHT)
-                        .add_modifier(Modifier::BOLD),
-                ),
-                Span::raw(". 🔒 Backup Encrypted"),
-            ]),
-            Line::from(vec![
-                Span::styled(
-                    "3",
-                    Style::default()
-                        .fg(theme::HIGHLIGHT)
-                        .add_modifier(Modifier::BOLD),
-                ),
-                Span::raw(". 📂 Restore Latest plain      "),
-                Span::styled(
-                    "4",
-                    Style::default()
-                        .fg(theme::HIGHLIGHT)
-                        .add_modifier(Modifier::BOLD),
-                ),
-                Span::raw(". 🔓 Restore Latest Encrypted"),
-            ]),
+        let actions = vec![
+            ("💾", "Backup Plain", "1"),
+            ("🔒", "Backup Encrypted", "2"),
+            ("📂", "Restore Latest Plain Backup", "3"),
+            ("🔓", "Restore Latest Encrypted Backup", "4"),
+            ("📋", "Restore Specific Backup", "5"),
         ];
 
-        let paragraph = Paragraph::new(text)
+        let items: Vec<ListItem> = actions
+            .iter()
+            .enumerate()
+            .map(|(i, (icon, desc, key))| {
+                let style = if i == self.selected_action {
+                    Style::default()
+                        .fg(theme::CREAM)
+                        .bg(theme::PINK)
+                        .add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default().fg(theme::TEXT)
+                };
+
+                let content = format!(" [{}] {} {} ", key, icon, desc);
+                ListItem::new(content).style(style)
+            })
+            .collect();
+
+        let list = List::new(items)
             .block(
                 Block::default()
                     .borders(Borders::ALL)
                     .border_type(BorderType::Rounded)
-                    .title(" Actions ")
+                    .title(format!(" Actions ─ {} ", game_name))
                     .border_style(Style::default().fg(theme::LAVENDER)),
             )
-            .alignment(Alignment::Center);
+            .highlight_symbol(" ❀ ");
 
-        frame.render_widget(paragraph, area);
+        frame.render_widget(list, area);
     }
 
     fn draw_popup(&self, frame: &mut Frame) {
@@ -710,6 +846,46 @@ impl App {
                     .alignment(Alignment::Center);
 
                 frame.render_widget(popup, popup_area);
+            }
+            PopupMode::SelectBackup => {
+                let items: Vec<ListItem> = self
+                    .available_backups
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (timestamp, is_encrypted))| {
+                        let style = if i == self.selected_backup {
+                            Style::default()
+                                .fg(theme::PINK)
+                                .add_modifier(Modifier::BOLD)
+                        } else {
+                            Style::default().fg(theme::TEXT)
+                        };
+
+                        let icon = if *is_encrypted { "🔒" } else { "📄" };
+                        let text = format!(" {} {} ", icon, timestamp);
+                        ListItem::new(text).style(style)
+                    })
+                    .collect();
+
+                let list = List::new(items)
+                    .block(
+                        Block::default()
+                            .borders(Borders::ALL)
+                            .border_type(BorderType::Rounded)
+                            .title(" 📋 Select Backup (↑↓) ")
+                            .border_style(Style::default().fg(theme::LAVENDER)),
+                    )
+                    .highlight_symbol(" ❀ ");
+
+                let popup_area = Rect::new(
+                    area.width / 4,
+                    area.height / 2 - (self.available_backups.len() as u16 / 2).min(5).max(3),
+                    area.width / 2,
+                    (self.available_backups.len() as u16 + 4).min(12),
+                );
+
+                frame.render_widget(Clear, popup_area);
+                frame.render_widget(list, popup_area);
             }
             _ => {}
         }
