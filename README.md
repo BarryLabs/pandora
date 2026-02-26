@@ -23,7 +23,10 @@ Store your gamesaves in Pandora's Box.
 
 - [ ] Network
 
-## Sources
+## Launchers
+
+>[!note]
+> More launchers coming soon!
 
 - [x] Citra
 - [x] Dolphin
@@ -32,17 +35,6 @@ Store your gamesaves in Pandora's Box.
 - [x] Ryujinx
 - [x] Yuzu
 - [x] PCSX2
-- [ ] Cemu
-- [ ] PPSSPP
-- [ ] shadPS4
-- [ ] RPCS3
-- [ ] Xenia
-- [ ] cxbx-Reloaded
-- [ ] Flycast
-- [ ] RetroArch
-- [ ] DuckStation
-- [ ] mupen64plus
-- [ ] Epic
 
 ## Installation
 

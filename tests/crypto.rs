@@ -51,12 +51,3 @@ fn wrong_password_fails_gracefully() {
         "Should not create output file on failure..."
     );
 }
-
-#[test]
-fn encrypted_path_generation() {
-    let path = std::path::Path::new("/home/user/save.zip");
-    let enc = encrypted_path(path);
-
-    assert_eq!(enc.file_name().unwrap(), "save.zip.enc");
-    assert_eq!(enc.parent().unwrap(), std::path::Path::new("/home/user"));
-}

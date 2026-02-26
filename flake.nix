@@ -1,5 +1,5 @@
 {
-  description = "Minimal Rust Flake";
+  description = "Minimal Rust Flake Template";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -23,7 +23,7 @@
           inherit system overlays;
         };
         config = {
-          packageVersion = "0.3.1";
+          packageVersion = "0.3.3";
           packageName = "pandora";
         };
         rustVersion = pkgs.rust-bin.stable.latest.default;

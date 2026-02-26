@@ -11,7 +11,6 @@ use ratatui::{
     backend::CrosstermBackend,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
-    text::{Line, Span},
     widgets::{Block, BorderType, Borders, Clear, List, ListItem, Paragraph},
 };
 use std::io;
@@ -75,7 +74,6 @@ enum PopupMode {
 #[derive(Clone, Copy, PartialEq)]
 enum MessageType {
     Info,
-    Success,
     Error,
 }
 
@@ -204,7 +202,11 @@ impl App {
                             _ => self.handle_navigation(key.code)?,
                         }
 
-                        if key.code == KeyCode::Char('q') || key.code == KeyCode::Esc {
+                        if key.code == KeyCode::Char('q') {
+                            return Ok(());
+                        }
+
+                        if key.code == KeyCode::Esc {
                             if self.screen == Screen::Launchers {
                                 return Ok(());
                             } else {
@@ -365,8 +367,6 @@ impl App {
                 }
                 _ => {}
             },
-
-            KeyCode::Char('b') | KeyCode::Backspace => self.go_back(),
             _ => {}
         }
         Ok(())
@@ -639,7 +639,6 @@ impl App {
 
         let footer_style = match self.message_type {
             MessageType::Error => Style::default().fg(theme::ERROR),
-            MessageType::Success => Style::default().fg(theme::SUCCESS),
             _ => Style::default().fg(theme::TEXT),
         };
 
@@ -779,7 +778,7 @@ impl App {
     }
 
     fn draw_popup(&self, frame: &mut Frame) {
-        let area = frame.size();
+        let area = frame.area();
         let popup_area = Rect::new(area.width / 4, area.height / 2 - 5, area.width / 2, 10);
 
         frame.render_widget(Clear, popup_area);
