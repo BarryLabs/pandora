@@ -1,3 +1,7 @@
+use crate::models::Game;
+use anyhow::Result;
+use std::path::PathBuf;
+
 pub mod citra;
 pub mod dolphin;
 pub mod pcsx2;

@@ -1,10 +1,6 @@
-use pandora::crypto::{decrypt_file, encrypt_file, encrypted_path};
+use pandora::crypto::{decrypt_file, encrypt_file};
 use std::fs;
 use tempfile::tempdir;
-
-fn write_file(path: &std::path::Path, content: &[u8]) {
-    fs::write(path, content).expect("Failed to write test file...");
-}
 
 #[test]
 fn encrypt_decrypt_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
@@ -14,7 +10,7 @@ fn encrypt_decrypt_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
     let decrypted = dir.path().join("save_restored.sav");
 
     let original_data = b"\x00\x01\x02\x03SAVE\xFF\xFE";
-    write_file(&original, original_data);
+    fs::write(&original, original_data).expect("Failed to write test file...");
 
     encrypt_file(&original, &encrypted, "1password1")?;
     decrypt_file(&encrypted, &decrypted, "1password1")?;

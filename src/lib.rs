@@ -1,7 +1,6 @@
 pub mod models;
 
 pub mod cli;
-// pub mod gui;
 pub mod tui;
 
 pub mod backup;

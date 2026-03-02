@@ -13,7 +13,7 @@ use zip::write::FileOptions;
 
 fn get_backup_dir(launcher: Launcher, game: &str) -> Result<PathBuf> {
     let base = dirs::data_dir()
-        .context("Could not determine data directory")?
+        .context("Could not determine data directory...")?
         .join("pandora/backups")
         .join(launcher.to_string())
         .join(sanitize(game));
@@ -204,6 +204,10 @@ pub fn list_backups(launcher: Launcher, game: &str) -> Result<Vec<(String, bool)
 
     for entry in entries.filter_map(|e| e.ok()) {
         let name = entry.file_name().to_string_lossy().to_string();
+
+        if name.contains("auto_") {
+            continue;
+        }
 
         if name.ends_with(".zip.enc") {
             let id = name.trim_end_matches(".zip.enc").to_string();

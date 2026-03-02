@@ -11,7 +11,7 @@ Store your gamesaves in Pandora's Box.
 ## Features
 
 >[!note]
->Backups are stored in `~/.local/share/pandora/backups/{launcher}/{game}/` on linux and `C:\Users\{Username}\AppData\Roaming\pandora\backups\{launcher}\{game}\
+> Backups are stored in `~/.local/share/pandora/backups/{launcher}/{game}/` on linux and `C:\Users\{Username}\AppData\Roaming\pandora\backups\{launcher}\{game}\
 ` on windows.
 
 - [x] Source Detection
@@ -19,7 +19,6 @@ Store your gamesaves in Pandora's Box.
 - [x] Encryption
 
 - [x] TUI
-- [ ] GUI
 
 - [ ] Network
 
@@ -45,6 +44,10 @@ Download the latest release for your platform from the [Pandora Releases](https:
 ### Source Code
 
 ```bash
+# Clone the Source Code
+git clone https://codeberg.org/BarryLabs/pandora.git
+
+# Build the Binary with Cargo
 cargo build --release
 ```
 

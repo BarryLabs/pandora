@@ -1,103 +1,187 @@
 use crate::models::Game;
-use anyhow::{Context, Result};
-use std::collections::HashMap;
+use anyhow::Result;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use walkdir::WalkDir;
+
+const MAX_DEPTH: usize = 4;
+const SKIP_SYSTEM_DIRS: &[&str] = &["proc", "sys", "dev", "run", "boot", "efi", "tmp", "var/tmp"];
 
 pub fn get_save_location() -> Option<PathBuf> {
     if let Ok(path) = std::env::var("STEAM_PATH") {
         let path = PathBuf::from(path);
-        if path.exists() {
+        if path.join("steamapps/common").is_dir() {
             return Some(path);
+        }
+        if path.join("common").is_dir() && path.file_name() == Some("steamapps".as_ref()) {
+            return Some(path.parent().unwrap_or(&path).to_path_buf());
         }
     }
 
     #[cfg(target_os = "linux")]
-    let candidates = [
-        dirs::home_dir().map(|h| h.join(".local/share/Steam")),
-        dirs::home_dir().map(|h| h.join(".steam/steam")),
-        dirs::home_dir().map(|h| h.join(".steam/debian-installation")),
-        dirs::home_dir().map(|h| h.join(".var/app/com.valvesoftware.Steam/.local/share/Steam")),
-        dirs::home_dir().map(|h| h.join("snap/steam/common/.local/share/Steam")),
-    ];
+    {
+        let home = dirs::home_dir()?;
+        let candidates = [
+            home.join(".local/share/Steam"),
+            home.join(".steam/steam"),
+            home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"),
+            home.join("snap/steam/common/.local/share/Steam"),
+        ];
+        candidates
+            .into_iter()
+            .find(|p| p.join("steamapps").exists())
+    }
 
     #[cfg(target_os = "windows")]
-    let candidates = {
-        let mut c = vec![
-            dirs::data_dir().map(|d| d.join("../Program Files (x86)/Steam")),
-            Some(PathBuf::from("C:/Program Files (x86)/Steam")),
-            Some(PathBuf::from("C:/Program Files/Steam")),
+    {
+        let candidates = [
+            PathBuf::from("C:/Program Files (x86)/Steam"),
+            PathBuf::from("C:/Program Files/Steam"),
         ];
-        for drive in ['D', 'E', 'F', 'G'] {
-            c.push(Some(PathBuf::from(format!("{}:/Steam", drive))));
-            c.push(Some(PathBuf::from(format!(
-                "{}:/Program Files (x86)/Steam",
-                drive
-            ))));
+        if let Some(found) = candidates.iter().find(|p| p.join("steamapps").exists()) {
+            return Some(found.clone());
         }
-        c
-    };
+        None
+    }
 
     #[cfg(target_os = "macos")]
-    let candidates = [dirs::home_dir().map(|h| h.join("Library/Application Support/Steam"))];
-
-    for candidate in candidates.iter().flatten() {
-        if candidate.join("userdata").exists() || candidate.join("steamapps").exists() {
-            return Some(candidate.to_path_buf());
+    {
+        let home = dirs::home_dir()?;
+        let path = home.join("Library/Application Support/Steam");
+        if path.join("steamapps").exists() {
+            return Some(path);
         }
+        None
     }
-    None
 }
 
-fn get_library_folders(steam_path: &Path) -> Vec<PathBuf> {
-    let mut libraries = vec![steam_path.join("steamapps")];
+fn is_steam_library(path: &Path) -> bool {
+    path.join("steamapps/common").is_dir()
+}
 
-    let vdf_path = steam_path.join("steamapps/libraryfolders.vdf");
-    let content = match std::fs::read_to_string(&vdf_path) {
-        Ok(c) => c,
-        Err(_) => return libraries,
+fn discover_all_libraries() -> Vec<PathBuf> {
+    let mut libraries = Vec::new();
+    let mut seen = HashSet::new();
+
+    let mut add_library = |path: PathBuf| {
+        if is_steam_library(&path) {
+            let canon = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+            if seen.insert(canon.clone()) {
+                libraries.push(canon);
+            }
+        }
     };
 
-    let mut in_path_block = false;
-    let mut brace_depth = 0;
-    let mut current_path = String::new();
+    if let Some(main) = get_save_location() {
+        add_library(main);
+    }
 
-    for line in content.lines() {
-        let line = line.trim();
+    if let Ok(path_str) = std::env::var("STEAM_LIBRARY") {
+        add_library(PathBuf::from(path_str));
+    }
 
-        if line.contains('{') {
-            brace_depth += 1;
-            continue;
-        }
-        if line.contains('}') {
-            brace_depth -= 1;
-            if in_path_block && brace_depth == 1 {
-                in_path_block = false;
-                let clean = current_path.trim().trim_matches('"').to_string();
-                if !clean.is_empty() {
-                    libraries.push(PathBuf::from(clean).join("steamapps"));
-                }
-                current_path.clear();
+    #[cfg(target_os = "linux")]
+    {
+        let home = dirs::home_dir().unwrap_or_default();
+
+        let search_roots = [
+            home.as_path(),
+            Path::new("/mnt"),
+            Path::new("/media"),
+            Path::new("/opt"),
+            Path::new("/var"),
+            Path::new("/persist"),
+            Path::new("/home"),
+        ];
+
+        for root in search_roots {
+            if !root.exists() {
+                continue;
             }
-            continue;
-        }
 
-        if line.starts_with("\"path\"") || line.starts_with("\"Path\"") {
-            in_path_block = true;
-            if let Some(quote_start) = line[6..].find('"') {
-                let after_key = &line[6 + quote_start..];
-                if let (Some(start), Some(end)) = (after_key.find('"'), after_key.rfind('"')) {
-                    if start != end {
-                        let path = &after_key[start + 1..end];
-                        libraries.push(PathBuf::from(path).join("steamapps"));
-                        in_path_block = false;
+            let walker = WalkDir::new(root)
+                .max_depth(MAX_DEPTH)
+                .follow_links(false)
+                .same_file_system(false);
+
+            for entry in walker {
+                let entry = match entry {
+                    Ok(e) => e,
+                    Err(_) => continue,
+                };
+
+                if let Some(name) = entry.file_name().to_str() {
+                    if SKIP_SYSTEM_DIRS.contains(&name) {
+                        continue;
+                    }
+                }
+
+                if entry.file_name() == "steamapps" && entry.file_type().is_dir() {
+                    if let Some(parent) = entry.path().parent() {
+                        add_library(parent.to_path_buf());
                     }
                 }
             }
-        } else if in_path_block && brace_depth == 2 {
-            if line.starts_with('"') && line.ends_with('"') {
-                let path = line.trim_matches('"');
-                libraries.push(PathBuf::from(path).join("steamapps"));
-                in_path_block = false;
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        for drive in 'A'..='Z' {
+            let drive_root = PathBuf::from(format!("{}:\\", drive));
+            if !drive_root.exists() {
+                continue;
+            }
+
+            let patterns = [
+                format!("{}:\\Steam", drive),
+                format!("{}:\\SteamLibrary", drive),
+                format!("{}:\\Games\\Steam", drive),
+                format!("{}:\\Games\\SteamLibrary", drive),
+            ];
+            for p in patterns.iter().map(PathBuf::from) {
+                add_library(p);
+            }
+
+            let walker = WalkDir::new(&drive_root).max_depth(3).follow_links(false);
+
+            for entry in walker {
+                let entry = match entry {
+                    Ok(e) => e,
+                    Err(_) => continue,
+                };
+
+                if entry.file_name() == "steamapps" && entry.file_type().is_dir() {
+                    if let Some(parent) = entry.path().parent() {
+                        add_library(parent.to_path_buf());
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let home = dirs::home_dir().unwrap_or_default();
+
+        for root in [home.as_path(), Path::new("/Volumes")] {
+            if !root.exists() {
+                continue;
+            }
+
+            let walker = WalkDir::new(root).max_depth(MAX_DEPTH).follow_links(false);
+
+            for entry in walker {
+                let entry = match entry {
+                    Ok(e) => e,
+                    Err(_) => continue,
+                };
+
+                if entry.file_name() == "steamapps" && entry.file_type().is_dir() {
+                    if let Some(parent) = entry.path().parent() {
+                        add_library(parent.to_path_buf());
+                    }
+                }
             }
         }
     }
@@ -105,106 +189,101 @@ fn get_library_folders(steam_path: &Path) -> Vec<PathBuf> {
     libraries
 }
 
+fn find_common_directories() -> Vec<PathBuf> {
+    discover_all_libraries()
+        .into_iter()
+        .map(|lib| lib.join("steamapps/common"))
+        .filter(|p| p.is_dir())
+        .collect()
+}
+
 pub fn list_steam() -> Result<()> {
-    for game in find_steam_games()? {
-        println!("{} ({})", game.name, game.save_path.display());
+    let games = find_steam_games()?;
+
+    if games.is_empty() {
+        println!("No games found in Steam common folders");
+        let scanned = find_common_directories();
+        if scanned.is_empty() {
+            println!(
+                "No Steam libraries discovered. Try setting STEAM_PATH or STEAM_LIBRARY environment variable"
+            );
+        } else {
+            println!("Scanned directories:");
+            for dir in scanned {
+                println!("  - {}", dir.display());
+            }
+        }
+    } else {
+        println!("Found {} games:", games.len());
+        for game in games {
+            println!("  {} -> {}", game.name, game.save_path.display());
+        }
     }
     Ok(())
 }
 
 pub fn find_steam_games() -> Result<Vec<Game>> {
-    let steam_path = get_save_location().context("Steam installation not found")?;
-    let userdata = steam_path.join("userdata");
+    let common_dirs = find_common_directories();
 
-    let name_cache = build_name_cache(&steam_path);
+    if common_dirs.is_empty() {
+        anyhow::bail!(
+            "No Steam 'common' directories found. Set STEAM_PATH to your Steam installation or STEAM_LIBRARY to a specific library folder"
+        );
+    }
 
-    let mut games = vec![];
+    let mut games = Vec::new();
+    let mut seen_names: HashSet<String> = HashSet::new();
 
-    for user_entry in std::fs::read_dir(&userdata)? {
-        let user_entry = user_entry?;
-        if !user_entry.file_type()?.is_dir() {
-            continue;
-        }
+    const SKIP_ENTRIES: &[&str] = &[
+        "Steamworks Shared",
+        "Proton - Experimental",
+        "Proton 3.7",
+        "Proton 4.11",
+        "Proton 5.0",
+        "Proton 6.3",
+        "Proton 7.0",
+        "Proton 8.0",
+        "Proton 9.0",
+        "SteamLinuxRuntime",
+        "SteamLinuxRuntime_soldier",
+        "SteamLinuxRuntime_sniper",
+        "SteamLinuxRuntime_scout",
+    ];
 
-        let file_name = user_entry.file_name();
-        let folder_name = file_name.to_string_lossy();
-        if !folder_name.chars().all(|c| c.is_ascii_digit()) {
-            continue;
-        }
-
-        for app_entry in std::fs::read_dir(user_entry.path())? {
-            let app_entry = app_entry?;
-            if !app_entry.file_type()?.is_dir() {
+    for common in common_dirs {
+        let entries = match std::fs::read_dir(&common) {
+            Ok(e) => e,
+            Err(e) => {
+                eprintln!("Warning: Cannot read {}: {}", common.display(), e);
                 continue;
             }
+        };
 
-            let app_id = app_entry.file_name().to_string_lossy().to_string();
-
-            let remote = app_entry.path().join("remote");
-            let local = app_entry.path().join("local");
-
-            let save_path = if remote.exists() {
-                remote
-            } else if local.exists() {
-                local
-            } else {
+        for entry in entries.filter_map(|e| e.ok()) {
+            let Ok(file_type) = entry.file_type() else {
                 continue;
             };
+            if !file_type.is_dir() {
+                continue;
+            }
 
-            let name = name_cache
-                .get(&app_id)
-                .cloned()
-                .unwrap_or_else(|| format!("app_{}", app_id));
+            let name = entry.file_name().to_string_lossy().into_owned();
 
-            games.push(Game { name, save_path });
+            if name.starts_with('.') || SKIP_ENTRIES.contains(&name.as_str()) {
+                continue;
+            }
+
+            let name_lower = name.to_lowercase();
+            if seen_names.insert(name_lower) {
+                games.push(Game {
+                    name,
+                    save_path: entry.path(),
+                });
+            }
         }
     }
+
+    games.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
 
     Ok(games)
-}
-
-fn build_name_cache(steam_path: &Path) -> HashMap<String, String> {
-    let mut cache = HashMap::new();
-    let libraries = get_library_folders(steam_path);
-
-    for library in libraries {
-        if !library.exists() {
-            continue;
-        }
-
-        if let Ok(entries) = std::fs::read_dir(&library) {
-            for entry in entries.filter_map(|e| e.ok()) {
-                let name = entry.file_name();
-                let name_str = name.to_string_lossy();
-
-                if name_str.starts_with("appmanifest_") && name_str.ends_with(".acf") {
-                    if let Some(id) = name_str
-                        .strip_prefix("appmanifest_")
-                        .and_then(|s| s.strip_suffix(".acf"))
-                    {
-                        if let Some(game_name) = parse_acf_name(&entry.path()) {
-                            cache.insert(id.to_string(), game_name);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    cache
-}
-
-fn parse_acf_name(path: &Path) -> Option<String> {
-    let content = std::fs::read_to_string(path).ok()?;
-
-    for line in content.lines() {
-        let line = line.trim();
-        if line.starts_with("\"name\"") {
-            let parts: Vec<&str> = line.splitn(4, '"').collect();
-            if parts.len() >= 4 {
-                return Some(parts[3].to_string());
-            }
-        }
-    }
-    None
 }
