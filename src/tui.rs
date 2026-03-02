@@ -68,6 +68,7 @@ enum PopupMode {
     Encrypt,
     Decrypt,
     SelectBackup,
+    Confirm { action: Action },
     Result { message: String, is_error: bool },
 }
 
@@ -191,29 +192,35 @@ impl App {
             terminal.draw(|f| self.draw(f))?;
 
             if crossterm::event::poll(tick_rate)? {
-                if let Event::Key(key) = event::read()? {
-                    if self.show_popup {
-                        if self.handle_popup_input(key.code)? {
-                            continue;
-                        }
-                    } else {
-                        match self.screen {
-                            Screen::Actions => self.handle_action_keys(key.code)?,
-                            _ => self.handle_navigation(key.code)?,
-                        }
+                match event::read()? {
+                    Event::Key(key) => {
+                        if self.show_popup {
+                            if self.handle_popup_input(key.code)? {
+                                continue;
+                            }
+                        } else {
+                            match self.screen {
+                                Screen::Actions => self.handle_action_keys(key.code)?,
+                                _ => self.handle_navigation(key.code)?,
+                            }
 
-                        if key.code == KeyCode::Char('q') {
-                            return Ok(());
-                        }
-
-                        if key.code == KeyCode::Esc {
-                            if self.screen == Screen::Launchers {
+                            if key.code == KeyCode::Char('q') {
                                 return Ok(());
-                            } else {
-                                self.go_back();
+                            }
+
+                            if key.code == KeyCode::Esc {
+                                if self.screen == Screen::Launchers {
+                                    return Ok(());
+                                } else {
+                                    self.go_back();
+                                }
                             }
                         }
                     }
+                    Event::Resize(_, _) => {
+                        continue;
+                    }
+                    _ => {}
                 }
             }
         }
@@ -225,6 +232,21 @@ impl App {
     }
 
     fn handle_popup_input(&mut self, key: KeyCode) -> Result<bool> {
+        if let PopupMode::Confirm { action } = &self.popup_mode {
+            let action = *action;
+            match key {
+                KeyCode::Enter => {
+                    self.close_popup();
+                    self.execute_action(action)?;
+                    return Ok(true);
+                }
+                KeyCode::Esc => {
+                    self.close_popup();
+                    return Ok(true);
+                }
+                _ => return Ok(true),
+            }
+        }
         match &self.popup_mode {
             PopupMode::Result { .. } => {
                 if key == KeyCode::Enter || key == KeyCode::Esc {
@@ -233,18 +255,26 @@ impl App {
                 Ok(true)
             }
             PopupMode::SelectBackup => {
+                if self.available_backups.is_empty() {
+                    self.close_popup();
+                    return Ok(true);
+                }
                 match key {
                     KeyCode::Esc => self.close_popup(),
                     KeyCode::Down | KeyCode::Char('j') => {
-                        self.selected_backup =
-                            (self.selected_backup + 1) % self.available_backups.len();
+                        if !self.available_backups.is_empty() {
+                            self.selected_backup =
+                                (self.selected_backup + 1) % self.available_backups.len();
+                        }
                     }
                     KeyCode::Up | KeyCode::Char('k') => {
-                        self.selected_backup = if self.selected_backup == 0 {
-                            self.available_backups.len() - 1
-                        } else {
-                            self.selected_backup - 1
-                        };
+                        if !self.available_backups.is_empty() {
+                            self.selected_backup = if self.selected_backup == 0 {
+                                self.available_backups.len() - 1
+                            } else {
+                                self.selected_backup - 1
+                            };
+                        }
                     }
                     KeyCode::Enter => {
                         let (backup_id, is_encrypted) =
@@ -285,6 +315,9 @@ impl App {
                 }
                 _ => Ok(true),
             },
+
+            PopupMode::None => Ok(true),
+
             _ => Ok(true),
         }
     }
@@ -300,31 +333,57 @@ impl App {
         match key {
             KeyCode::Char('1') => {
                 self.selected_action = 0;
-                self.initiate_action(Action::BackupPlain);
+                self.trigger_action(0)?;
             }
             KeyCode::Char('2') => {
                 self.selected_action = 1;
+                self.trigger_action(1)?;
+            }
+            KeyCode::Char('3') => {
+                self.selected_action = 2;
+                self.trigger_action(2)?;
+            }
+            KeyCode::Char('4') => {
+                self.selected_action = 3;
+                self.trigger_action(3)?;
+            }
+            KeyCode::Char('5') => {
+                self.selected_action = 4;
+                self.trigger_action(4)?;
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.selected_action = (self.selected_action + 1) % 5;
+            }
+            KeyCode::Up | KeyCode::Char('k') => {
+                self.selected_action = (self.selected_action + 4) % 5;
+            }
+            KeyCode::Enter => self.trigger_action(self.selected_action)?,
+            KeyCode::Char('b') | KeyCode::Backspace => self.go_back(),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn trigger_action(&mut self, action_index: usize) -> Result<()> {
+        match action_index {
+            0 => self.initiate_action(Action::BackupPlain),
+            1 => {
                 self.popup_input.clear();
                 self.show_popup = true;
                 self.popup_mode = PopupMode::Encrypt;
                 self.current_action = Some(Action::BackupEncrypted);
             }
-            KeyCode::Char('3') => {
-                self.selected_action = 2;
-                self.initiate_action(Action::RestoreLatest);
-            }
-            KeyCode::Char('4') => {
-                self.selected_action = 3;
+            2 => self.initiate_action(Action::RestoreLatest),
+            3 => {
                 self.popup_input.clear();
                 self.show_popup = true;
                 self.popup_mode = PopupMode::Decrypt;
                 self.current_action = Some(Action::RestoreDecrypt);
             }
-            KeyCode::Char('5') => {
-                self.selected_action = 4;
+            4 => {
                 self.load_available_backups()?;
                 if self.available_backups.is_empty() {
-                    self.show_result("No backups found for this game".to_string(), true);
+                    self.show_result("No backups found".to_string(), true);
                 } else {
                     self.selected_backup = 0;
                     self.show_popup = true;
@@ -332,41 +391,6 @@ impl App {
                     self.current_action = Some(Action::RestoreSpecific);
                 }
             }
-
-            KeyCode::Down | KeyCode::Char('j') => {
-                self.selected_action = (self.selected_action + 1) % 5;
-            }
-            KeyCode::Up | KeyCode::Char('k') => {
-                self.selected_action = (self.selected_action + 4) % 5;
-            }
-            KeyCode::Enter => match self.selected_action {
-                0 => self.initiate_action(Action::BackupPlain),
-                1 => {
-                    self.popup_input.clear();
-                    self.show_popup = true;
-                    self.popup_mode = PopupMode::Encrypt;
-                    self.current_action = Some(Action::BackupEncrypted);
-                }
-                2 => self.initiate_action(Action::RestoreLatest),
-                3 => {
-                    self.popup_input.clear();
-                    self.show_popup = true;
-                    self.popup_mode = PopupMode::Decrypt;
-                    self.current_action = Some(Action::RestoreDecrypt);
-                }
-                4 => {
-                    self.load_available_backups()?;
-                    if self.available_backups.is_empty() {
-                        self.show_result("No backups found".to_string(), true);
-                    } else {
-                        self.selected_backup = 0;
-                        self.show_popup = true;
-                        self.popup_mode = PopupMode::SelectBackup;
-                        self.current_action = Some(Action::RestoreSpecific);
-                    }
-                }
-                _ => {}
-            },
             _ => {}
         }
         Ok(())
@@ -385,10 +409,13 @@ impl App {
     fn initiate_action(&mut self, action: Action) {
         self.current_action = Some(action);
         match action {
-            Action::BackupPlain | Action::RestoreLatest => {
+            Action::RestoreLatest | Action::RestoreDecrypt | Action::RestoreSpecific => {
+                self.show_popup = true;
+                self.popup_mode = PopupMode::Confirm { action };
+            }
+            Action::BackupPlain | Action::BackupEncrypted => {
                 let _ = self.execute_action(action);
             }
-            _ => {}
         }
     }
 
@@ -610,7 +637,7 @@ impl App {
             ])
             .split(frame.area());
 
-        let header = Paragraph::new("✿ Pandora ✿")
+        let header = Paragraph::new("Pandora")
             .style(
                 Style::default()
                     .fg(theme::HIGHLIGHT)
@@ -633,7 +660,10 @@ impl App {
                 Screen::Games => {
                     "↑↓/jk: Navigate | Enter: Actions | Esc: Back | q: Quit".to_string()
                 }
-                Screen::Actions => "1-4: Actions | b: Back | q: Quit".to_string(),
+                Screen::Actions => {
+                    "1-5: Quick | ↑↓/jk: Navigate | Enter: Confirm | Esc/b: Back | q: Quit"
+                        .to_string()
+                }
             }
         };
 
@@ -664,31 +694,29 @@ impl App {
         let items: Vec<ListItem> = self
             .launchers
             .iter()
-            .enumerate()
-            .map(|(i, (_, name))| {
-                let style = if i == self.selected_launcher {
-                    Style::default()
-                        .fg(theme::PINK)
-                        .add_modifier(Modifier::BOLD)
-                        .bg(theme::CREAM)
-                } else {
-                    Style::default().fg(theme::TEXT)
-                };
-                ListItem::new(name.as_str()).style(style)
-            })
+            .map(|(_, name)| ListItem::new(name.as_str()))
             .collect();
+
+        let mut state = ratatui::widgets::ListState::default();
+        state.select(Some(self.selected_launcher));
 
         let list = List::new(items)
             .block(
                 Block::default()
                     .borders(Borders::ALL)
                     .border_type(BorderType::Rounded)
-                    .title(format!("Launchers Found: {}", self.launchers.len()))
+                    .title(format!(" Launchers ({}) ", self.launchers.len()))
                     .border_style(Style::default().fg(theme::LAVENDER)),
+            )
+            .highlight_style(
+                Style::default()
+                    .fg(theme::PINK)
+                    .bg(theme::CREAM)
+                    .add_modifier(Modifier::BOLD),
             )
             .highlight_symbol("❀ ");
 
-        frame.render_widget(list, area);
+        frame.render_stateful_widget(list, area, &mut state);
     }
 
     fn draw_games(&self, frame: &mut Frame, area: Rect) {
@@ -699,25 +727,16 @@ impl App {
             frame.render_widget(msg, area);
             return;
         }
-
         let items: Vec<ListItem> = self
             .games
             .iter()
-            .enumerate()
-            .map(|(i, game)| {
-                let style = if i == self.selected_game {
-                    Style::default()
-                        .fg(theme::MINT)
-                        .add_modifier(Modifier::BOLD)
-                        .bg(theme::CREAM)
-                } else {
-                    Style::default().fg(theme::TEXT)
-                };
-                ListItem::new(game.name.as_str()).style(style)
-            })
+            .map(|g| ListItem::new(g.name.as_str()))
             .collect();
 
-        let title = format!(" Games ({}) ", self.launchers[self.selected_launcher].1);
+        let mut state = ratatui::widgets::ListState::default();
+        state.select(Some(self.selected_game));
+
+        let title = format!(" {} Games ", self.launchers[self.selected_launcher].1);
         let list = List::new(items)
             .block(
                 Block::default()
@@ -726,9 +745,15 @@ impl App {
                     .title(title)
                     .border_style(Style::default().fg(theme::LAVENDER)),
             )
-            .highlight_symbol("♡ ");
+            .highlight_style(
+                Style::default()
+                    .fg(theme::MINT)
+                    .bg(theme::CREAM)
+                    .add_modifier(Modifier::BOLD),
+            )
+            .highlight_symbol("❀ ");
 
-        frame.render_widget(list, area);
+        frame.render_stateful_widget(list, area, &mut state);
     }
 
     fn draw_actions(&self, frame: &mut Frame, area: Rect) {
@@ -772,7 +797,7 @@ impl App {
                     .title(format!(" Actions ─ {} ", game_name))
                     .border_style(Style::default().fg(theme::LAVENDER)),
             )
-            .highlight_symbol(" ❀ ");
+            .highlight_symbol("❀ ");
 
         frame.render_widget(list, area);
     }
@@ -866,6 +891,9 @@ impl App {
                     })
                     .collect();
 
+                let mut state = ratatui::widgets::ListState::default();
+                state.select(Some(self.selected_backup));
+
                 let list = List::new(items)
                     .block(
                         Block::default()
@@ -874,17 +902,53 @@ impl App {
                             .title(" 📋 Select Backup (↑↓) ")
                             .border_style(Style::default().fg(theme::LAVENDER)),
                     )
-                    .highlight_symbol(" ❀ ");
+                    .highlight_symbol("❀ ");
+
+                let visible_items = (self.available_backups.len() as u16).min(8);
+                let popup_height = visible_items + 4;
 
                 let popup_area = Rect::new(
                     area.width / 4,
-                    area.height / 2 - (self.available_backups.len() as u16 / 2).min(5).max(3),
+                    area.height.saturating_sub(popup_height) / 2,
                     area.width / 2,
-                    (self.available_backups.len() as u16 + 4).min(12),
+                    popup_height,
                 );
 
                 frame.render_widget(Clear, popup_area);
-                frame.render_widget(list, popup_area);
+                frame.render_stateful_widget(list, popup_area, &mut state);
+            }
+            PopupMode::Confirm { action } => {
+                let action_desc = match action {
+                    Action::RestoreLatest => "Restore Latest Backup",
+                    Action::RestoreDecrypt => "Decrypt & Restore Latest",
+                    Action::RestoreSpecific => "Restore Selected Backup",
+                    _ => "Restore",
+                };
+
+                let game_name = if self.games.is_empty() {
+                    "Unknown"
+                } else {
+                    &self.games[self.selected_game].name
+                };
+
+                let content = format!(
+                    "⚠️  {}\n\nGame: {}\n\nThis will OVERWRITE your current save files!\n\nPress Enter to confirm or Esc to cancel.",
+                    action_desc, game_name
+                );
+
+                let paragraph = Paragraph::new(content)
+                    .style(Style::default().fg(theme::ERROR))
+                    .alignment(Alignment::Center)
+                    .wrap(ratatui::widgets::Wrap { trim: true })
+                    .block(
+                        Block::default()
+                            .borders(Borders::ALL)
+                            .border_type(BorderType::Rounded)
+                            .title(" ⚠️ Confirm ")
+                            .border_style(Style::default().fg(theme::ERROR)),
+                    );
+
+                frame.render_widget(paragraph, popup_area);
             }
             _ => {}
         }
