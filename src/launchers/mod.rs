@@ -1,3 +1,4 @@
+pub mod cemu;
 pub mod citra;
 pub mod citron;
 pub mod dolphin;

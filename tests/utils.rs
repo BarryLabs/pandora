@@ -3,8 +3,8 @@ use std::fs;
 
 #[test]
 fn test_sanitize_replaces_invalid_chars() {
-    assert_eq!(sanitize("Game/Game: Name"), "Game_Game_ Game");
-    assert_eq!(sanitize("Game<>*|?\"\\Name"), "Game________Name");
+    assert_eq!(sanitize("Game/Game: Name"), "Game_Game_ Name");
+    assert_eq!(sanitize("Game<>*|?\"\\Name"), "Game_______Name");
     assert_eq!(sanitize("Normal Name"), "Normal Name");
 }
 
