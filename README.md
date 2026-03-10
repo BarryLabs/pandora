@@ -34,6 +34,9 @@ Store your gamesaves in Pandora's Box.
 - [x] Ryujinx
 - [x] Yuzu
 - [x] PCSX2
+- [x] Cemu
+- [x] Citron
+- [x] ShadPS4
 
 ## Installation
 
@@ -54,6 +57,9 @@ cargo build --release
 ## Usage
 
 ```bash
+# Init configuration file
+pandora init
+
 # Launch TUI
 pandora tui
 

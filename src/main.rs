@@ -9,6 +9,13 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
+        Commands::Init => {
+            let config_path = dirs::config_dir().unwrap().join("pandora/config.toml");
+
+            Config::save_example(&config_path)?;
+            println!("Created example config at: {}...", config_path.display());
+            println!("Edit this file to customize your paths and settings.");
+        }
         Commands::List { launcher } => match launcher {
             Some(Launcher::Cemu) => launchers::cemu::list_cemu()?,
             Some(Launcher::Citra) => launchers::citra::list_citra()?,
