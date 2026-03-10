@@ -1,4 +1,3 @@
-
 use crate::models::Game;
 use anyhow::{Context, Result};
 use std::path::PathBuf;
@@ -31,14 +30,15 @@ pub fn get_save_location() -> Option<PathBuf> {
     };
 
     #[cfg(target_os = "macos")]
-    let candidates = [
-        dirs::home_dir().map(|h| h.join("Library/Application Support/yuzu")),
-    ];
+    let candidates = [dirs::home_dir().map(|h| h.join("Library/Application Support/yuzu"))];
 
     #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     let candidates: [Option<PathBuf>; 0] = [];
 
-    candidates.into_iter().flatten().find(|p| p.join("nand/user/save").exists())
+    candidates
+        .into_iter()
+        .flatten()
+        .find(|p| p.join("nand/user/save").exists())
 }
 
 pub fn list_yuzu() -> Result<()> {
@@ -47,7 +47,11 @@ pub fn list_yuzu() -> Result<()> {
         println!("No Yuzu saves found.");
     } else {
         for game in games {
-            let tag = if game.save_path.is_file() { "[file]" } else { "[dir]" };
+            let tag = if game.save_path.is_file() {
+                "[file]"
+            } else {
+                "[dir]"
+            };
             println!("{} {} ({})", game.name, tag, game.save_path.display());
         }
     }
@@ -55,7 +59,8 @@ pub fn list_yuzu() -> Result<()> {
 }
 
 pub fn find_yuzu_games() -> Result<Vec<Game>> {
-    let base = get_save_location().context("Yuzu save directory not found. Try setting YUZU_PATH")?;
+    let base =
+        get_save_location().context("Yuzu save directory not found. Try setting YUZU_PATH")?;
     let mut games = vec![];
 
     let saves = base.join("nand/user/save");

@@ -1,6 +1,6 @@
 use crate::cli::Launcher;
 use crate::crypto;
-use crate::launchers::{cemu, citra, citron, dolphin, pcsx2, steam, torzu, yuzu};
+use crate::launchers::{cemu, citra, citron, dolphin, pcsx2, shadps4, steam, torzu, yuzu};
 use crate::models::Game;
 use crate::utils::{clear_dir, sanitize, unzip_file, zip_dir};
 use anyhow::{Context, Result, bail};
@@ -28,6 +28,7 @@ pub fn find_games(launcher: Launcher) -> Result<Vec<Game>> {
         Launcher::Citron => citron::find_citron_games(),
         Launcher::Dolphin => dolphin::find_dolphin_games(),
         Launcher::Pcsx2 => pcsx2::find_pcsx2_games(),
+        Launcher::Shadps4 => shadps4::find_shadps4_games(),
         Launcher::Steam => steam::find_steam_games(),
         Launcher::Torzu => torzu::find_torzu_games(),
         Launcher::Yuzu => yuzu::find_yuzu_games(),
@@ -62,7 +63,7 @@ pub fn backup(
     let target = games
         .into_iter()
         .find(|g| g.name.eq_ignore_ascii_case(game))
-        .with_context(|| format!("Game '{}' not found for {}", game, launcher))?;
+        .with_context(|| format!("Game '{}' not found for {}...", game, launcher))?;
 
     let backup_dir = get_backup_dir(launcher, &target.name)?;
     let timestamp = Local::now().format("%Y%m%d_%H%M%S");

@@ -15,14 +15,25 @@ fn main() -> Result<()> {
             Some(Launcher::Citron) => launchers::citron::list_citron()?,
             Some(Launcher::Dolphin) => launchers::dolphin::list_dolphin()?,
             Some(Launcher::Pcsx2) => launchers::pcsx2::list_pcsx2()?,
+            Some(Launcher::Shadps4) => launchers::shadps4::list_shadps4()?,
             Some(Launcher::Steam) => launchers::steam::list_steam()?,
             Some(Launcher::Torzu) => launchers::torzu::list_torzu()?,
             Some(Launcher::Yuzu) => launchers::yuzu::list_yuzu()?,
             None => {
                 let mut found = false;
 
+                if let Some(path) = launchers::cemu::get_save_location() {
+                    println!("cemu: {}", path.display());
+                    found = true;
+                }
+
                 if let Some(path) = launchers::citra::get_save_location() {
                     println!("citra: {}", path.display());
+                    found = true;
+                }
+
+                if let Some(path) = launchers::citron::get_save_location() {
+                    println!("citron: {}", path.display());
                     found = true;
                 }
 
@@ -33,6 +44,11 @@ fn main() -> Result<()> {
 
                 if let Some(path) = launchers::pcsx2::get_save_location() {
                     println!("pcsx2: {}", path.display());
+                    found = true;
+                }
+
+                if let Some(path) = launchers::shadps4::get_save_location() {
+                    println!("shadps4: {}", path.display());
                     found = true;
                 }
 
@@ -87,6 +103,7 @@ fn main() -> Result<()> {
                     Launcher::Citron => pandora::launchers::citron::find_citron_games()?,
                     Launcher::Dolphin => pandora::launchers::dolphin::find_dolphin_games()?,
                     Launcher::Pcsx2 => pandora::launchers::pcsx2::find_pcsx2_games()?,
+                    Launcher::Shadps4 => pandora::launchers::shadps4::find_shadps4_games()?,
                     Launcher::Steam => pandora::launchers::steam::find_steam_games()?,
                     Launcher::Torzu => pandora::launchers::torzu::find_torzu_games()?,
                     Launcher::Yuzu => pandora::launchers::yuzu::find_yuzu_games()?,
@@ -106,13 +123,14 @@ fn main() -> Result<()> {
                     Launcher::Citron => pandora::launchers::citron::find_citron_games()?,
                     Launcher::Dolphin => pandora::launchers::dolphin::find_dolphin_games()?,
                     Launcher::Pcsx2 => pandora::launchers::pcsx2::find_pcsx2_games()?,
+                    Launcher::Shadps4 => pandora::launchers::shadps4::find_shadps4_games()?,
                     Launcher::Steam => pandora::launchers::steam::find_steam_games()?,
                     Launcher::Torzu => pandora::launchers::torzu::find_torzu_games()?,
                     Launcher::Yuzu => pandora::launchers::yuzu::find_yuzu_games()?,
                 };
 
                 if games.is_empty() {
-                    println!("No games found for {}", launcher);
+                    println!("No games found for {}...", launcher);
                     return Ok(());
                 }
 

@@ -23,7 +23,7 @@
           inherit system overlays;
         };
         config = {
-          packageVersion = "0.3.4";
+          packageVersion = "0.3.5";
           packageName = "pandora";
         };
         rustVersion = pkgs.rust-bin.stable.latest.default;

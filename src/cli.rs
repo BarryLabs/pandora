@@ -33,7 +33,7 @@ pub enum Commands {
         #[arg(
             short,
             long,
-            help = "Force decryption even if file doesn't end with .enc"
+            help = "Force decryption even if file doesn't end with '.enc'."
         )]
         decrypt: bool,
     },
@@ -47,6 +47,7 @@ pub enum Launcher {
     Citron,
     Dolphin,
     Pcsx2,
+    Shadps4,
     Steam,
     Torzu,
     Yuzu,
@@ -60,6 +61,7 @@ impl std::fmt::Display for Launcher {
             Launcher::Citron => write!(f, "citron"),
             Launcher::Dolphin => write!(f, "dolphin"),
             Launcher::Pcsx2 => write!(f, "pcsx2"),
+            Launcher::Shadps4 => write!(f, "shadps4"),
             Launcher::Steam => write!(f, "steam"),
             Launcher::Yuzu => write!(f, "yuzu"),
             Launcher::Torzu => write!(f, "torzu"),
