@@ -11,7 +11,7 @@ fn main() -> Result<()> {
     match cli.command {
         Commands::List { launcher } => match launcher {
             Some(Launcher::Citra) => launchers::citra::list_citra()?,
-            Some(Launcher::Citron) => launchers::citra::list_citron()?,
+            Some(Launcher::Citron) => launchers::citron::list_citron()?,
             Some(Launcher::Dolphin) => launchers::dolphin::list_dolphin()?,
             Some(Launcher::Pcsx2) => launchers::pcsx2::list_pcsx2()?,
             Some(Launcher::Steam) => launchers::steam::list_steam()?,
@@ -82,7 +82,7 @@ fn main() -> Result<()> {
             if all {
                 let games = match launcher {
                     Launcher::Citra => pandora::launchers::citra::find_citra_games()?,
-                    Launcher::Citron => pandora::launchers::citra::find_citron_games()?,
+                    Launcher::Citron => pandora::launchers::citron::find_citron_games()?,
                     Launcher::Dolphin => pandora::launchers::dolphin::find_dolphin_games()?,
                     Launcher::Pcsx2 => pandora::launchers::pcsx2::find_pcsx2_games()?,
                     Launcher::Steam => pandora::launchers::steam::find_steam_games()?,
@@ -100,7 +100,7 @@ fn main() -> Result<()> {
             } else {
                 let games = match launcher {
                     Launcher::Citra => pandora::launchers::citra::find_citra_games()?,
-                    Launcher::Citron => pandora::launchers::citra::find_citron_games()?,
+                    Launcher::Citron => pandora::launchers::citron::find_citron_games()?,
                     Launcher::Dolphin => pandora::launchers::dolphin::find_dolphin_games()?,
                     Launcher::Pcsx2 => pandora::launchers::pcsx2::find_pcsx2_games()?,
                     Launcher::Steam => pandora::launchers::steam::find_steam_games()?,

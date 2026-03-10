@@ -82,6 +82,7 @@ impl App {
     fn new() -> Result<Self> {
         let candidates = vec![
             (Launcher::Citra, "👻 Citra".to_string()),
+            (Launcher::Citron, "🎮 Citron".to_string()),
             (Launcher::Dolphin, "🐬 Dolphin".to_string()),
             (Launcher::Pcsx2, "🎮 PCSX2".to_string()),
             (Launcher::Steam, "🚂 Steam".to_string()),
@@ -93,6 +94,9 @@ impl App {
         for (launcher, name) in candidates {
             let has_games = match launcher {
                 Launcher::Citra => launchers::citra::find_citra_games()
+                    .map(|g| !g.is_empty())
+                    .unwrap_or(false),
+                Launcher::Citron => launchers::citron::find_citron_games()
                     .map(|g| !g.is_empty())
                     .unwrap_or(false),
                 Launcher::Dolphin => launchers::dolphin::find_dolphin_games()
@@ -157,6 +161,7 @@ impl App {
         let launcher = self.launchers[self.selected_launcher].0;
         self.games = match launcher {
             Launcher::Citra => launchers::citra::find_citra_games().unwrap_or_default(),
+            Launcher::Citron => launchers::citron::find_citron_games().unwrap_or_default(),
             Launcher::Dolphin => launchers::dolphin::find_dolphin_games().unwrap_or_default(),
             Launcher::Pcsx2 => launchers::pcsx2::find_pcsx2_games().unwrap_or_default(),
             Launcher::Steam => launchers::steam::find_steam_games().unwrap_or_default(),
