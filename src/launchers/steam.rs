@@ -201,11 +201,11 @@ pub fn list_steam() -> Result<()> {
     let games = find_steam_games()?;
 
     if games.is_empty() {
-        println!("No games found in Steam common folders");
+        println!("No games found in Steam common folders...");
         let scanned = find_common_directories();
         if scanned.is_empty() {
             println!(
-                "No Steam libraries discovered. Try setting STEAM_PATH or STEAM_LIBRARY environment variable"
+                "No Steam libraries discovered. Try setting STEAM_PATH or STEAM_LIBRARY environment variable."
             );
         } else {
             println!("Scanned directories:");
@@ -226,29 +226,11 @@ pub fn find_steam_games() -> Result<Vec<Game>> {
     let common_dirs = find_common_directories();
 
     if common_dirs.is_empty() {
-        anyhow::bail!(
-            "No Steam 'common' directories found. Set STEAM_PATH to your Steam installation or STEAM_LIBRARY to a specific library folder"
-        );
+        anyhow::bail!("No Steam 'common' directories found. Try setting STEAM_PATH.");
     }
 
     let mut games = Vec::new();
     let mut seen_names: HashSet<String> = HashSet::new();
-
-    const SKIP_ENTRIES: &[&str] = &[
-        "Steamworks Shared",
-        "Proton - Experimental",
-        "Proton 3.7",
-        "Proton 4.11",
-        "Proton 5.0",
-        "Proton 6.3",
-        "Proton 7.0",
-        "Proton 8.0",
-        "Proton 9.0",
-        "SteamLinuxRuntime",
-        "SteamLinuxRuntime_soldier",
-        "SteamLinuxRuntime_sniper",
-        "SteamLinuxRuntime_scout",
-    ];
 
     for common in common_dirs {
         let entries = match std::fs::read_dir(&common) {
@@ -269,7 +251,25 @@ pub fn find_steam_games() -> Result<Vec<Game>> {
 
             let name = entry.file_name().to_string_lossy().into_owned();
 
-            if name.starts_with('.') || SKIP_ENTRIES.contains(&name.as_str()) {
+            if name.starts_with('.') {
+                continue;
+            }
+
+            let is_non_game = [
+                "Proton",
+                "SteamLinuxRuntime",
+                "Steamworks Shared",
+                "Steamworks",
+                "Steam Controller",
+                "SteamVR",
+                "tools",
+                "sdk",
+                "redistributables",
+            ]
+            .iter()
+            .any(|&prefix| name.starts_with(prefix));
+
+            if is_non_game {
                 continue;
             }
 

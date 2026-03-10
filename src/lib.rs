@@ -9,6 +9,7 @@ pub mod utils;
 
 pub mod launchers {
     pub mod citra;
+    pub mod citron;
     pub mod dolphin;
     pub mod pcsx2;
     pub mod steam;

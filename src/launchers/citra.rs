@@ -17,7 +17,6 @@ pub fn get_save_location() -> Option<PathBuf> {
         dirs::data_dir().map(|d| d.join("citra-emu")),
         dirs::home_dir().map(|h| h.join(".local/share/citra-emu")),
         dirs::home_dir().map(|h| h.join(".var/app/org.citra_emu.citra/data/citra-emu")),
-        dirs::home_dir().map(|h| h.join(".var/app/io.github.citra_emu.citra/data/citra-emu")),
     ];
 
     #[cfg(target_os = "windows")]

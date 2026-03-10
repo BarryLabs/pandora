@@ -1,6 +1,6 @@
 use crate::cli::Launcher;
 use crate::crypto;
-use crate::launchers::{citra, dolphin, pcsx2, steam, torzu, yuzu};
+use crate::launchers::{citra, citron, dolphin, pcsx2, steam, torzu, yuzu};
 use crate::models::Game;
 use crate::utils::{clear_dir, sanitize, unzip_file, zip_dir};
 use anyhow::{Context, Result, bail};
@@ -24,6 +24,7 @@ fn get_backup_dir(launcher: Launcher, game: &str) -> Result<PathBuf> {
 pub fn find_games(launcher: Launcher) -> Result<Vec<Game>> {
     match launcher {
         Launcher::Citra => citra::find_citra_games(),
+        Launcher::Citron => citron::find_citron_games(),
         Launcher::Dolphin => dolphin::find_dolphin_games(),
         Launcher::Pcsx2 => pcsx2::find_pcsx2_games(),
         Launcher::Steam => steam::find_steam_games(),
@@ -40,7 +41,7 @@ fn backup_single_file(src: &Path, dst: &Path) -> Result<()> {
 
     let name = src
         .file_name()
-        .context("Invalid file name")?
+        .context("Invalid file name...")?
         .to_string_lossy();
     zip.start_file(name, options)?;
     let mut f = fs::File::open(src)?;
@@ -78,7 +79,7 @@ pub fn backup(
 
     let pass = match password {
         Some(p) => p.to_string(),
-        None => crypto::get_password_confirm().context("Failed to get encryption password")?,
+        None => crypto::get_password_confirm().context("Failed to get encryption password...")?,
     };
     let enc_path = zip_file.with_extension("zip.enc");
 
@@ -86,7 +87,7 @@ pub fn backup(
 
     if !keep_plaintext {
         fs::remove_file(&zip_file)
-            .with_context(|| format!("Failed to remove plaintext: {}", zip_file.display()))?;
+            .with_context(|| format!("Failed to remove plaintext: {}...", zip_file.display()))?;
     }
 
     Ok(enc_path)
@@ -132,7 +133,7 @@ pub fn restore(
                     .unwrap_or(UNIX_EPOCH)
             })
             .map(|e| e.path())
-            .context("No backups found")?,
+            .context("No backups found...")?,
     };
 
     let is_encrypted = backup_file.extension().map(|e| e == "enc").unwrap_or(false);
@@ -141,12 +142,12 @@ pub fn restore(
         if is_encrypted || force_decrypt {
             let pass = match password {
                 Some(p) => p.to_string(),
-                None => crypto::get_password().context("Failed to get decryption password")?,
+                None => crypto::get_password().context("Failed to get decryption password...")?,
             };
             let temp = tempfile::NamedTempFile::with_suffix(".zip")?;
             let temp_path = temp.path().to_path_buf();
             crypto::decrypt_file(&backup_file, &temp_path, &pass)
-                .context("Decryption failed - wrong password or corrupted file")?;
+                .context("Decryption failed - Wrong Password or Corrupted File...")?;
             (temp_path, Some(temp))
         } else {
             (backup_file.clone(), None)
@@ -169,11 +170,11 @@ pub fn restore(
     let parent_dir = target
         .save_path
         .parent()
-        .context("Invalid save path: no parent directory")?;
+        .context("Invalid save path: no parent directory...")?;
 
     if !parent_dir.exists() {
         fs::create_dir_all(parent_dir)
-            .with_context(|| format!("Failed to create directory: {}", parent_dir.display()))?;
+            .with_context(|| format!("Failed to create directory: {}...", parent_dir.display()))?;
     }
 
     if is_file_backup {
