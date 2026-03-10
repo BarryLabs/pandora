@@ -1,12 +1,21 @@
+use crate::config::Config;
 use crate::models::Game;
 use anyhow::{Context, Result};
 use std::path::PathBuf;
 
-pub fn get_save_location() -> Option<PathBuf> {
+pub fn get_save_location(config: Option<&Config>) -> Option<PathBuf> {
     if let Ok(path) = std::env::var("CEMU_PATH") {
         let path = PathBuf::from(path);
         if path.join("mlc01/usr/save").exists() || path.join("mlc01").exists() {
             return Some(path);
+        }
+    }
+
+    if let Some(cfg) = config {
+        if let Some(ref path) = cfg.paths.cemu {
+            if path.join("mlc01/usr/save").exists() || path.join("mlc01").exists() {
+                return Some(path.clone());
+            }
         }
     }
 
@@ -46,8 +55,8 @@ pub fn get_save_location() -> Option<PathBuf> {
         .find(|p| p.join("mlc01/usr/save").exists() || p.join("mlc01").exists())
 }
 
-pub fn list_cemu() -> Result<()> {
-    let games = find_cemu_games()?;
+pub fn list_cemu(config: Option<&Config>) -> Result<()> {
+    let games = find_cemu_games(config)?;
     if games.is_empty() {
         println!("No Cemu saves found...");
     } else {
@@ -63,13 +72,13 @@ pub fn list_cemu() -> Result<()> {
     Ok(())
 }
 
-pub fn find_cemu_games() -> Result<Vec<Game>> {
-    let base =
-        get_save_location().context("Cemu save directory not found. Try setting CEMU_PATH...")?;
+pub fn find_cemu_games(config: Option<&Config>) -> Result<Vec<Game>> {
+    let base = get_save_location(config).context(
+        "Cemu save directory not found. Try setting CEMU_PATH or adding to config file...",
+    )?;
     let mut games = vec![];
 
     let saves = base.join("mlc01/usr/save");
-
     if saves.exists() {
         for account in std::fs::read_dir(&saves)? {
             let account = account?;
@@ -78,7 +87,6 @@ pub fn find_cemu_games() -> Result<Vec<Game>> {
             }
 
             let account_path = account.path();
-
             for entry in std::fs::read_dir(&account_path)? {
                 let entry = entry?;
                 if !entry.file_type()?.is_dir() {
@@ -86,7 +94,6 @@ pub fn find_cemu_games() -> Result<Vec<Game>> {
                 }
 
                 let title_id = entry.file_name().to_string_lossy().to_string();
-
                 if title_id.len() == 16 && title_id.chars().all(|c| c.is_ascii_hexdigit()) {
                     games.push(Game {
                         name: format!("WiiU_{}", title_id),

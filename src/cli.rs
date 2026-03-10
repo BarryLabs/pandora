@@ -11,6 +11,7 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Commands {
+    Init,
     List {
         launcher: Option<Launcher>,
     },

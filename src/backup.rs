@@ -1,37 +1,41 @@
 use crate::cli::Launcher;
+use crate::config::Config;
 use crate::crypto;
 use crate::launchers::{cemu, citra, citron, dolphin, pcsx2, shadps4, steam, torzu, yuzu};
 use crate::models::Game;
 use crate::utils::{clear_dir, sanitize, unzip_file, zip_dir};
 use anyhow::{Context, Result, bail};
 use chrono::Local;
-use dirs;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use zip::write::FileOptions;
 
-fn get_backup_dir(launcher: Launcher, game: &str) -> Result<PathBuf> {
-    let base = dirs::data_dir()
-        .context("Could not determine data directory...")?
-        .join("pandora/backups")
-        .join(launcher.to_string())
-        .join(sanitize(game));
-    fs::create_dir_all(&base)?;
-    Ok(base)
+fn get_backup_dir(config: &Config, launcher: Launcher, game: &str) -> Result<PathBuf> {
+    let base = if let Some(ref backup_dir) = config.paths.backup_dir {
+        backup_dir.clone()
+    } else {
+        dirs::data_dir()
+            .context("Could not determine data directory")?
+            .join("pandora/backups")
+    };
+
+    let path = base.join(launcher.to_string()).join(sanitize(game));
+    fs::create_dir_all(&path)?;
+    Ok(path)
 }
 
-pub fn find_games(launcher: Launcher) -> Result<Vec<Game>> {
+pub fn find_games(config: &Config, launcher: Launcher) -> Result<Vec<Game>> {
     match launcher {
-        Launcher::Cemu => cemu::find_cemu_games(),
-        Launcher::Citra => citra::find_citra_games(),
-        Launcher::Citron => citron::find_citron_games(),
-        Launcher::Dolphin => dolphin::find_dolphin_games(),
-        Launcher::Pcsx2 => pcsx2::find_pcsx2_games(),
-        Launcher::Shadps4 => shadps4::find_shadps4_games(),
+        Launcher::Cemu => cemu::find_cemu_games(Some(config)),
+        Launcher::Citra => citra::find_citra_games(Some(config)),
+        Launcher::Citron => citron::find_citron_games(Some(config)),
+        Launcher::Dolphin => dolphin::find_dolphin_games(Some(config)),
+        Launcher::Pcsx2 => pcsx2::find_pcsx2_games(Some(config)),
+        Launcher::Shadps4 => shadps4::find_shadps4_games(Some(config)),
         Launcher::Steam => steam::find_steam_games(),
-        Launcher::Torzu => torzu::find_torzu_games(),
-        Launcher::Yuzu => yuzu::find_yuzu_games(),
+        Launcher::Torzu => torzu::find_torzu_games(Some(config)),
+        Launcher::Yuzu => yuzu::find_yuzu_games(Some(config)),
     }
 }
 
@@ -43,7 +47,7 @@ fn backup_single_file(src: &Path, dst: &Path) -> Result<()> {
 
     let name = src
         .file_name()
-        .context("Invalid file name...")?
+        .context("Invalid file name")?
         .to_string_lossy();
     zip.start_file(name, options)?;
     let mut f = fs::File::open(src)?;
@@ -53,19 +57,20 @@ fn backup_single_file(src: &Path, dst: &Path) -> Result<()> {
 }
 
 pub fn backup(
+    config: &Config,
     launcher: Launcher,
     game: &str,
     encrypt: bool,
     keep_plaintext: bool,
     password: Option<&str>,
 ) -> Result<PathBuf> {
-    let games = find_games(launcher)?;
+    let games = find_games(config, launcher)?;
     let target = games
         .into_iter()
         .find(|g| g.name.eq_ignore_ascii_case(game))
-        .with_context(|| format!("Game '{}' not found for {}...", game, launcher))?;
+        .with_context(|| format!("Game '{}' not found for {}", game, launcher))?;
 
-    let backup_dir = get_backup_dir(launcher, &target.name)?;
+    let backup_dir = get_backup_dir(config, launcher, &target.name)?;
     let timestamp = Local::now().format("%Y%m%d_%H%M%S");
     let zip_file = backup_dir.join(format!("{}.zip", timestamp));
 
@@ -81,7 +86,7 @@ pub fn backup(
 
     let pass = match password {
         Some(p) => p.to_string(),
-        None => crypto::get_password_confirm().context("Failed to get encryption password...")?,
+        None => crypto::get_password_confirm().context("Failed to get encryption password")?,
     };
     let enc_path = zip_file.with_extension("zip.enc");
 
@@ -89,26 +94,27 @@ pub fn backup(
 
     if !keep_plaintext {
         fs::remove_file(&zip_file)
-            .with_context(|| format!("Failed to remove plaintext: {}...", zip_file.display()))?;
+            .with_context(|| format!("Failed to remove plaintext: {}", zip_file.display()))?;
     }
 
     Ok(enc_path)
 }
 
 pub fn restore(
+    config: &Config,
     launcher: Launcher,
     game: &str,
     backup_id: Option<&str>,
     force_decrypt: bool,
     password: Option<&str>,
 ) -> Result<()> {
-    let games = find_games(launcher)?;
+    let games = find_games(config, launcher)?;
     let target = games
         .into_iter()
         .find(|g| g.name.eq_ignore_ascii_case(game))
         .with_context(|| format!("Game '{}' not found for {}", game, launcher))?;
 
-    let backup_dir = get_backup_dir(launcher, &target.name)?;
+    let backup_dir = get_backup_dir(config, launcher, &target.name)?;
 
     let backup_file = match backup_id {
         Some(id) => {
@@ -135,7 +141,7 @@ pub fn restore(
                     .unwrap_or(UNIX_EPOCH)
             })
             .map(|e| e.path())
-            .context("No backups found...")?,
+            .context("No backups found")?,
     };
 
     let is_encrypted = backup_file.extension().map(|e| e == "enc").unwrap_or(false);
@@ -144,12 +150,12 @@ pub fn restore(
         if is_encrypted || force_decrypt {
             let pass = match password {
                 Some(p) => p.to_string(),
-                None => crypto::get_password().context("Failed to get decryption password...")?,
+                None => crypto::get_password().context("Failed to get decryption password")?,
             };
             let temp = tempfile::NamedTempFile::with_suffix(".zip")?;
             let temp_path = temp.path().to_path_buf();
             crypto::decrypt_file(&backup_file, &temp_path, &pass)
-                .context("Decryption failed - Wrong Password or Corrupted File...")?;
+                .context("Decryption failed - wrong password or corrupted file")?;
             (temp_path, Some(temp))
         } else {
             (backup_file.clone(), None)
@@ -172,11 +178,11 @@ pub fn restore(
     let parent_dir = target
         .save_path
         .parent()
-        .context("Invalid save path: no parent directory...")?;
+        .context("Invalid save path: no parent directory")?;
 
     if !parent_dir.exists() {
         fs::create_dir_all(parent_dir)
-            .with_context(|| format!("Failed to create directory: {}...", parent_dir.display()))?;
+            .with_context(|| format!("Failed to create directory: {}", parent_dir.display()))?;
     }
 
     if is_file_backup {
@@ -196,8 +202,12 @@ pub fn restore(
     Ok(())
 }
 
-pub fn list_backups(launcher: Launcher, game: &str) -> Result<Vec<(String, bool)>> {
-    let backup_dir = get_backup_dir(launcher, game)?;
+pub fn list_backups(
+    config: &Config,
+    launcher: Launcher,
+    game: &str,
+) -> Result<Vec<(String, bool)>> {
+    let backup_dir = get_backup_dir(config, launcher, game)?;
     let mut backups = Vec::new();
 
     let entries = match std::fs::read_dir(&backup_dir) {

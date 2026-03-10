@@ -1,13 +1,22 @@
+use crate::config::Config;
 use crate::models::Game;
 use anyhow::{Context, Result};
 use std::path::PathBuf;
 use walkdir::WalkDir;
 
-pub fn get_save_location() -> Option<PathBuf> {
+pub fn get_save_location(config: Option<&Config>) -> Option<PathBuf> {
     if let Ok(path) = std::env::var("CITRA_PATH") {
         let path = PathBuf::from(path);
-        if path.join("sdmc").exists() || path.join("nand").exists() {
+        if validate_citra_path(&path) {
             return Some(path);
+        }
+    }
+
+    if let Some(cfg) = config {
+        if let Some(path) = &cfg.paths.citra {
+            if validate_citra_path(path) {
+                return Some(path.clone());
+            }
         }
     }
 
@@ -39,11 +48,15 @@ pub fn get_save_location() -> Option<PathBuf> {
     candidates
         .into_iter()
         .flatten()
-        .find(|p| p.join("sdmc").exists() || p.join("nand").exists())
+        .find(|p| validate_citra_path(p))
 }
 
-pub fn list_citra() -> Result<()> {
-    let games = find_citra_games()?;
+fn validate_citra_path(path: &PathBuf) -> bool {
+    path.join("sdmc").exists() || path.join("nand").exists()
+}
+
+pub fn list_citra(config: Option<&Config>) -> Result<()> {
+    let games = find_citra_games(config)?;
     if games.is_empty() {
         println!("No Citra saves found...");
     } else {
@@ -59,9 +72,9 @@ pub fn list_citra() -> Result<()> {
     Ok(())
 }
 
-pub fn find_citra_games() -> Result<Vec<Game>> {
-    let base =
-        get_save_location().context("Citra save directory not found. Try setting CITRA_PATH...")?;
+pub fn find_citra_games(config: Option<&Config>) -> Result<Vec<Game>> {
+    let base = get_save_location(config)
+        .context("Citra save directory not found. Try setting CITRA_PATH...")?;
     let mut games = vec![];
 
     let sdmc = base.join("sdmc");
@@ -90,6 +103,7 @@ pub fn find_citra_games() -> Result<Vec<Game>> {
                 }
             }
         }
+
         if !games
             .iter()
             .any(|g| g.name.starts_with("3DS_") && g.name.len() > 8)

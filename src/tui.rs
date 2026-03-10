@@ -1,4 +1,5 @@
 use crate::cli::Launcher;
+use crate::config::Config;
 use crate::{backup, launchers};
 use anyhow::Result;
 use crossterm::{
@@ -45,6 +46,7 @@ enum Action {
 }
 
 pub struct App {
+    config: Config,
     screen: Screen,
     launchers: Vec<(Launcher, String)>,
     selected_launcher: usize,
@@ -80,6 +82,7 @@ enum MessageType {
 
 impl App {
     fn new() -> Result<Self> {
+        let config = Config::load()?;
         let candidates = vec![
             (Launcher::Cemu, "🎮 Cemu".to_string()),
             (Launcher::Citra, "👻 Citra".to_string()),
@@ -95,31 +98,31 @@ impl App {
         let mut launchers = Vec::new();
         for (launcher, name) in candidates {
             let has_games = match launcher {
-                Launcher::Cemu => launchers::cemu::find_cemu_games()
+                Launcher::Cemu => launchers::cemu::find_cemu_games(Some(&config))
                     .map(|g| !g.is_empty())
                     .unwrap_or(false),
-                Launcher::Citra => launchers::citra::find_citra_games()
+                Launcher::Citra => launchers::citra::find_citra_games(Some(&config))
                     .map(|g| !g.is_empty())
                     .unwrap_or(false),
-                Launcher::Citron => launchers::citron::find_citron_games()
+                Launcher::Citron => launchers::citron::find_citron_games(Some(&config))
                     .map(|g| !g.is_empty())
                     .unwrap_or(false),
-                Launcher::Dolphin => launchers::dolphin::find_dolphin_games()
+                Launcher::Dolphin => launchers::dolphin::find_dolphin_games(Some(&config))
                     .map(|g| !g.is_empty())
                     .unwrap_or(false),
-                Launcher::Pcsx2 => launchers::pcsx2::find_pcsx2_games()
+                Launcher::Pcsx2 => launchers::pcsx2::find_pcsx2_games(Some(&config))
                     .map(|g| !g.is_empty())
                     .unwrap_or(false),
-                Launcher::Shadps4 => launchers::shadps4::find_shadps4_games()
+                Launcher::Shadps4 => launchers::shadps4::find_shadps4_games(Some(&config))
                     .map(|g| !g.is_empty())
                     .unwrap_or(false),
                 Launcher::Steam => launchers::steam::find_steam_games()
                     .map(|g| !g.is_empty())
                     .unwrap_or(false),
-                Launcher::Torzu => launchers::torzu::find_torzu_games()
+                Launcher::Torzu => launchers::torzu::find_torzu_games(Some(&config))
                     .map(|g| !g.is_empty())
                     .unwrap_or(false),
-                Launcher::Yuzu => launchers::yuzu::find_yuzu_games()
+                Launcher::Yuzu => launchers::yuzu::find_yuzu_games(Some(&config))
                     .map(|g| !g.is_empty())
                     .unwrap_or(false),
             };
@@ -142,6 +145,7 @@ impl App {
         };
 
         Ok(Self {
+            config,
             screen: Screen::Launchers,
             launchers,
             selected_launcher: 0,
@@ -168,15 +172,31 @@ impl App {
     fn load_games(&mut self) -> Result<()> {
         let launcher = self.launchers[self.selected_launcher].0;
         self.games = match launcher {
-            Launcher::Cemu => launchers::cemu::find_cemu_games().unwrap_or_default(),
-            Launcher::Citra => launchers::citra::find_citra_games().unwrap_or_default(),
-            Launcher::Citron => launchers::citron::find_citron_games().unwrap_or_default(),
-            Launcher::Dolphin => launchers::dolphin::find_dolphin_games().unwrap_or_default(),
-            Launcher::Pcsx2 => launchers::pcsx2::find_pcsx2_games().unwrap_or_default(),
-            Launcher::Shadps4 => launchers::shadps4::find_shadps4_games().unwrap_or_default(),
+            Launcher::Cemu => {
+                launchers::cemu::find_cemu_games(Some(&self.config)).unwrap_or_default()
+            }
+            Launcher::Citra => {
+                launchers::citra::find_citra_games(Some(&self.config)).unwrap_or_default()
+            }
+            Launcher::Citron => {
+                launchers::citron::find_citron_games(Some(&self.config)).unwrap_or_default()
+            }
+            Launcher::Dolphin => {
+                launchers::dolphin::find_dolphin_games(Some(&self.config)).unwrap_or_default()
+            }
+            Launcher::Pcsx2 => {
+                launchers::pcsx2::find_pcsx2_games(Some(&self.config)).unwrap_or_default()
+            }
+            Launcher::Shadps4 => {
+                launchers::shadps4::find_shadps4_games(Some(&self.config)).unwrap_or_default()
+            }
             Launcher::Steam => launchers::steam::find_steam_games().unwrap_or_default(),
-            Launcher::Torzu => launchers::torzu::find_torzu_games().unwrap_or_default(),
-            Launcher::Yuzu => launchers::yuzu::find_yuzu_games().unwrap_or_default(),
+            Launcher::Torzu => {
+                launchers::torzu::find_torzu_games(Some(&self.config)).unwrap_or_default()
+            }
+            Launcher::Yuzu => {
+                launchers::yuzu::find_yuzu_games(Some(&self.config)).unwrap_or_default()
+            }
         };
         self.selected_game = 0;
 
@@ -196,7 +216,7 @@ impl App {
         }
         let launcher = self.launchers[self.selected_launcher].0;
         let game_name = &self.games[self.selected_game].name;
-        self.available_backups = backup::list_backups(launcher, game_name)?;
+        self.available_backups = backup::list_backups(&self.config, launcher, game_name)?;
         Ok(())
     }
 
@@ -444,27 +464,29 @@ impl App {
         let game_name = self.games[self.selected_game].name.clone();
 
         match action {
-            Action::BackupPlain => match backup::backup(launcher, &game_name, false, false, None) {
-                Ok(path) => {
-                    let filename = path
-                        .file_name()
-                        .map(|n| n.to_string_lossy())
-                        .unwrap_or_else(|| "unknown".into());
-                    self.show_result(
-                        format!(
-                            "✓ Backup successful!\n\nSaved: {}\n\nPress Enter to close",
-                            filename
-                        ),
-                        false,
-                    );
+            Action::BackupPlain => {
+                match backup::backup(&self.config, launcher, &game_name, false, false, None) {
+                    Ok(path) => {
+                        let filename = path
+                            .file_name()
+                            .map(|n| n.to_string_lossy())
+                            .unwrap_or_else(|| "unknown".into());
+                        self.show_result(
+                            format!(
+                                "✓ Backup successful!\n\nSaved: {}\n\nPress Enter to close",
+                                filename
+                            ),
+                            false,
+                        );
+                    }
+                    Err(e) => {
+                        self.show_result(
+                            format!("✗ Backup failed:\n{}\n\nPress Enter to close", e),
+                            true,
+                        );
+                    }
                 }
-                Err(e) => {
-                    self.show_result(
-                        format!("✗ Backup failed:\n{}\n\nPress Enter to close", e),
-                        true,
-                    );
-                }
-            },
+            }
             Action::BackupEncrypted => {
                 if self.popup_input.is_empty() {
                     self.show_result(
@@ -473,7 +495,14 @@ impl App {
                     );
                     return Ok(());
                 }
-                match backup::backup(launcher, &game_name, true, false, Some(&self.popup_input)) {
+                match backup::backup(
+                    &self.config,
+                    launcher,
+                    &game_name,
+                    true,
+                    false,
+                    Some(&self.popup_input),
+                ) {
                     Ok(path) => {
                         let filename = path
                             .file_name()
@@ -493,7 +522,7 @@ impl App {
                 }
             }
             Action::RestoreLatest => {
-                match backup::restore(launcher, &game_name, None, false, None) {
+                match backup::restore(&self.config, launcher, &game_name, None, false, None) {
                     Ok(_) => {
                         self.show_result("✓ Restore complete!\nYour save has been restored.\n\nPress Enter to close".to_string(), false);
                     }
@@ -513,7 +542,14 @@ impl App {
                     );
                     return Ok(());
                 }
-                match backup::restore(launcher, &game_name, None, true, Some(&self.popup_input)) {
+                match backup::restore(
+                    &self.config,
+                    launcher,
+                    &game_name,
+                    None,
+                    true,
+                    Some(&self.popup_input),
+                ) {
                     Ok(_) => {
                         self.show_result("✓ Restore complete!\nYour save has been restored.\n\nPress Enter to close".to_string(), false);
                     }
@@ -549,6 +585,7 @@ impl App {
                 };
 
                 match backup::restore(
+                    &self.config,
                     launcher,
                     &game_name,
                     Some(&backup_id),
@@ -558,7 +595,7 @@ impl App {
                     Ok(_) => {
                         let msg = if needs_decrypt {
                             format!(
-                                "✓ Restored: {}\n(Decrypted and restored)\n\nPress Enter to close",
+                                "✓ Restored: {}\n(Decrypted and restored)\n\nPress Enter to close...",
                                 backup_id
                             )
                         } else {

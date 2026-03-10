@@ -1,12 +1,21 @@
+use crate::config::Config;
 use crate::models::Game;
 use anyhow::{Context, Result};
 use std::path::PathBuf;
 
-pub fn get_save_location() -> Option<PathBuf> {
+pub fn get_save_location(config: Option<&Config>) -> Option<PathBuf> {
     if let Ok(path) = std::env::var("TORZU_PATH") {
         let path = PathBuf::from(path);
         if path.join("nand/user/save").exists() {
             return Some(path);
+        }
+    }
+
+    if let Some(cfg) = config {
+        if let Some(ref path) = cfg.paths.torzu {
+            if path.join("nand/user/save").exists() {
+                return Some(path.clone());
+            }
         }
     }
 
@@ -40,8 +49,8 @@ pub fn get_save_location() -> Option<PathBuf> {
         .find(|p| p.join("nand/user/save").exists())
 }
 
-pub fn list_torzu() -> Result<()> {
-    let games = find_torzu_games()?;
+pub fn list_torzu(config: Option<&Config>) -> Result<()> {
+    let games = find_torzu_games(config)?;
     if games.is_empty() {
         println!("No Torzu saves found...");
     } else {
@@ -57,12 +66,14 @@ pub fn list_torzu() -> Result<()> {
     Ok(())
 }
 
-pub fn find_torzu_games() -> Result<Vec<Game>> {
-    let base =
-        get_save_location().context("Torzu save directory not found. Try setting TORZU_PATH...")?;
-    let mut games = vec![];
+pub fn find_torzu_games(config: Option<&Config>) -> Result<Vec<Game>> {
+    let base = get_save_location(config).context(
+        "Torzu save directory not found. Try setting TORZU_PATH or adding to config file...",
+    )?;
 
+    let mut games = vec![];
     let saves = base.join("nand/user/save");
+
     if saves.exists() {
         for entry in std::fs::read_dir(&saves)? {
             let entry = entry?;

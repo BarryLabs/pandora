@@ -1,12 +1,21 @@
+use crate::config::Config;
 use crate::models::Game;
 use anyhow::{Context, Result};
 use std::path::PathBuf;
 
-pub fn get_save_location() -> Option<PathBuf> {
+pub fn get_save_location(config: Option<&Config>) -> Option<PathBuf> {
     if let Ok(path) = std::env::var("CITRON_PATH") {
         let path = PathBuf::from(path);
         if path.join("nand/user/save").exists() {
             return Some(path);
+        }
+    }
+
+    if let Some(cfg) = config {
+        if let Some(ref path) = cfg.paths.citron {
+            if path.join("nand/user/save").exists() {
+                return Some(path.clone());
+            }
         }
     }
 
@@ -40,8 +49,8 @@ pub fn get_save_location() -> Option<PathBuf> {
         .find(|p| p.join("nand/user/save").exists())
 }
 
-pub fn list_citron() -> Result<()> {
-    let games = find_citron_games()?;
+pub fn list_citron(config: Option<&Config>) -> Result<()> {
+    let games = find_citron_games(config)?;
     if games.is_empty() {
         println!("No Citron saves found...");
     } else {
@@ -57,9 +66,10 @@ pub fn list_citron() -> Result<()> {
     Ok(())
 }
 
-pub fn find_citron_games() -> Result<Vec<Game>> {
-    let base = get_save_location()
-        .context("Citron save directory not found. Try setting CITRON_PATH...")?;
+pub fn find_citron_games(config: Option<&Config>) -> Result<Vec<Game>> {
+    let base = get_save_location(config).context(
+        "Citron save directory not found. Try setting CITRON_PATH or adding to config file...",
+    )?;
     let mut games = vec![];
 
     let saves = base.join("nand/user/save");

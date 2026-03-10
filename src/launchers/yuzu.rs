@@ -1,12 +1,21 @@
+use crate::config::Config;
 use crate::models::Game;
 use anyhow::{Context, Result};
 use std::path::PathBuf;
 
-pub fn get_save_location() -> Option<PathBuf> {
+pub fn get_save_location(config: Option<&Config>) -> Option<PathBuf> {
     if let Ok(path) = std::env::var("YUZU_PATH") {
         let path = PathBuf::from(path);
         if path.join("nand/user/save").exists() {
             return Some(path);
+        }
+    }
+
+    if let Some(cfg) = config {
+        if let Some(ref path) = cfg.paths.yuzu {
+            if path.join("nand/user/save").exists() {
+                return Some(path.clone());
+            }
         }
     }
 
@@ -41,10 +50,10 @@ pub fn get_save_location() -> Option<PathBuf> {
         .find(|p| p.join("nand/user/save").exists())
 }
 
-pub fn list_yuzu() -> Result<()> {
-    let games = find_yuzu_games()?;
+pub fn list_yuzu(config: Option<&Config>) -> Result<()> {
+    let games = find_yuzu_games(config)?;
     if games.is_empty() {
-        println!("No Yuzu saves found.");
+        println!("No Yuzu saves found...");
     } else {
         for game in games {
             let tag = if game.save_path.is_file() {
@@ -58,9 +67,10 @@ pub fn list_yuzu() -> Result<()> {
     Ok(())
 }
 
-pub fn find_yuzu_games() -> Result<Vec<Game>> {
-    let base =
-        get_save_location().context("Yuzu save directory not found. Try setting YUZU_PATH")?;
+pub fn find_yuzu_games(config: Option<&Config>) -> Result<Vec<Game>> {
+    let base = get_save_location(config).context(
+        "Yuzu save directory not found. Try setting YUZU_PATH or adding to config file...",
+    )?;
     let mut games = vec![];
 
     let saves = base.join("nand/user/save");

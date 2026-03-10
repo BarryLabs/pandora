@@ -1,12 +1,21 @@
+use crate::config::Config;
 use crate::models::Game;
 use anyhow::{Context, Result};
 use std::path::PathBuf;
 
-pub fn get_save_location() -> Option<PathBuf> {
+pub fn get_save_location(config: Option<&Config>) -> Option<PathBuf> {
     if let Ok(path) = std::env::var("PCSX2_PATH") {
         let path = PathBuf::from(path);
         if path.join("memcards").exists() {
             return Some(path);
+        }
+    }
+
+    if let Some(cfg) = config {
+        if let Some(ref path) = cfg.paths.pcsx2 {
+            if path.join("memcards").exists() {
+                return Some(path.clone());
+            }
         }
     }
 
@@ -43,8 +52,8 @@ pub fn get_save_location() -> Option<PathBuf> {
         .find(|p| p.join("memcards").exists())
 }
 
-pub fn list_pcsx2() -> Result<()> {
-    let games = find_pcsx2_games()?;
+pub fn list_pcsx2(config: Option<&Config>) -> Result<()> {
+    let games = find_pcsx2_games(config)?;
     if games.is_empty() {
         println!("No PCSX2 saves found...");
     } else {
@@ -60,9 +69,9 @@ pub fn list_pcsx2() -> Result<()> {
     Ok(())
 }
 
-pub fn find_pcsx2_games() -> Result<Vec<Game>> {
-    let base =
-        get_save_location().context("PCSX2 directory not found. Try setting PCSX2_PATH...")?;
+pub fn find_pcsx2_games(config: Option<&Config>) -> Result<Vec<Game>> {
+    let base = get_save_location(config)
+        .context("PCSX2 directory not found. Try setting PCSX2_PATH or adding to config file...")?;
     let mut games = vec![];
 
     let memcards = base.join("memcards");

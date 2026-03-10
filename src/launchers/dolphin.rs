@@ -1,12 +1,21 @@
+use crate::config::Config;
 use crate::models::Game;
 use anyhow::{Context, Result};
 use std::path::PathBuf;
 
-pub fn get_save_location() -> Option<PathBuf> {
+pub fn get_save_location(config: Option<&Config>) -> Option<PathBuf> {
     if let Ok(path) = std::env::var("DOLPHIN_PATH") {
         let path = PathBuf::from(path);
         if path.join("GC").exists() || path.join("Wii").exists() {
             return Some(path);
+        }
+    }
+
+    if let Some(cfg) = config {
+        if let Some(ref path) = cfg.paths.dolphin {
+            if path.join("GC").exists() || path.join("Wii").exists() {
+                return Some(path.clone());
+            }
         }
     }
 
@@ -41,8 +50,8 @@ pub fn get_save_location() -> Option<PathBuf> {
         .find(|p| p.join("GC").exists() || p.join("Wii").exists())
 }
 
-pub fn list_dolphin() -> Result<()> {
-    let games = find_dolphin_games()?;
+pub fn list_dolphin(config: Option<&Config>) -> Result<()> {
+    let games = find_dolphin_games(config)?;
     if games.is_empty() {
         println!("No Dolphin saves found...");
     } else {
@@ -58,9 +67,10 @@ pub fn list_dolphin() -> Result<()> {
     Ok(())
 }
 
-pub fn find_dolphin_games() -> Result<Vec<Game>> {
-    let base = get_save_location()
-        .context("Dolphin save directory not found. Try setting DOLPHIN_PATH...")?;
+pub fn find_dolphin_games(config: Option<&Config>) -> Result<Vec<Game>> {
+    let base = get_save_location(config).context(
+        "Dolphin save directory not found. Try setting DOLPHIN_PATH or adding to config file...",
+    )?;
     let mut games = vec![];
 
     let gc = base.join("GC");

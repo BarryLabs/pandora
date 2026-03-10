@@ -1,12 +1,21 @@
+use crate::config::Config;
 use crate::models::Game;
 use anyhow::{Context, Result};
 use std::path::PathBuf;
 
-pub fn get_save_location() -> Option<PathBuf> {
+pub fn get_save_location(config: Option<&Config>) -> Option<PathBuf> {
     if let Ok(path) = std::env::var("SHADPS4_PATH") {
         let path = PathBuf::from(path);
         if path.join("user/savedata").exists() || path.join("savedata").exists() {
             return Some(path);
+        }
+    }
+
+    if let Some(cfg) = config {
+        if let Some(ref path) = cfg.paths.shadps4 {
+            if path.join("user/savedata").exists() || path.join("savedata").exists() {
+                return Some(path.clone());
+            }
         }
     }
 
@@ -44,8 +53,8 @@ pub fn get_save_location() -> Option<PathBuf> {
         .find(|p| p.join("user/savedata").exists() || p.join("savedata").exists())
 }
 
-pub fn list_shadps4() -> Result<()> {
-    let games = find_shadps4_games()?;
+pub fn list_shadps4(config: Option<&Config>) -> Result<()> {
+    let games = find_shadps4_games(config)?;
     if games.is_empty() {
         println!("No shadPS4 saves found...");
     } else {
@@ -61,9 +70,10 @@ pub fn list_shadps4() -> Result<()> {
     Ok(())
 }
 
-pub fn find_shadps4_games() -> Result<Vec<Game>> {
-    let base = get_save_location()
-        .context("shadPS4 save directory not found. Try setting SHADPS4_PATH...")?;
+pub fn find_shadps4_games(config: Option<&Config>) -> Result<Vec<Game>> {
+    let base = get_save_location(config).context(
+        "shadPS4 save directory not found. Try setting SHADPS4_PATH or adding to config file...",
+    )?;
     let mut games = vec![];
 
     let saves = if base.join("user/savedata").exists() {
