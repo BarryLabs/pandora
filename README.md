@@ -17,6 +17,7 @@ Store your gamesaves in Pandora's Box.
 - [x] Source Detection
 - [x] Zip Archival
 - [x] Encryption
+- [] Configuration File
 
 - [x] TUI
 
@@ -94,3 +95,7 @@ Override auto-detection for non-standard installs:
 ```bash
 STEAM_PATH=/mnt/games/steam
 ```
+
+### Configuration File
+
+*Finish Configuration File*

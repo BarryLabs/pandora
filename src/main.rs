@@ -27,7 +27,6 @@ fn main() -> Result<()> {
 
             Config::save_example(&config_path)?;
             println!("Created example config at: {}", config_path.display());
-            println!("Edit this file to customize your paths and settings.");
         }
 
         Commands::List { launcher } => match launcher {

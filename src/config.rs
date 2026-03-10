@@ -5,16 +5,12 @@ use std::path::PathBuf;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Config {
-    /// Override paths for emulators
     pub paths: EmulatorPaths,
 
-    /// Backup behavior settings
     pub backup: BackupSettings,
 
-    /// Default encryption settings
     pub encryption: EncryptionSettings,
 
-    /// TUI/CLI preferences
     pub ui: UiSettings,
 }
 
@@ -30,62 +26,61 @@ pub struct EmulatorPaths {
     pub torzu: Option<PathBuf>,
     pub yuzu: Option<PathBuf>,
 
-    /// Override default backup storage location
-    /// Default: ~/.local/share/pandora/backups (Linux)
     pub backup_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct BackupSettings {
-    /// Always encrypt backups unless --no-encrypt specified
     #[serde(default)]
     pub default_encrypt: bool,
 
-    /// Keep plaintext copy after encryption (safer but uses more space)
     #[serde(default)]
     pub keep_plaintext: bool,
 
-    /// Compression level 1-9 (default: 6)
     #[serde(default = "default_compression")]
     pub compression_level: u32,
 
-    /// Maximum backups to keep per game (oldest auto-deleted). None = unlimited
     pub retention_count: Option<usize>,
 
-    /// Files/patterns to exclude from backups
     #[serde(default)]
     pub exclude_patterns: Vec<String>,
 
-    /// Create safety backup before restore (default: true)
     #[serde(default = "true_value")]
     pub pre_restore_backup: bool,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct EncryptionSettings {
-    /// Path to file containing default password (optional, use with caution!)
-    /// If set, will use this instead of prompting
-    pub password_file: Option<PathBuf>,
-
-    /// Argon2 memory cost (KB). Default: 65536
     #[serde(default = "default_argon_memory")]
     pub argon_memory: u32,
 
-    /// Argon2 iterations. Default: 3
     #[serde(default = "default_argon_iterations")]
     pub argon_iterations: u32,
 }
 
+fn default_argon_memory() -> u32 {
+    65536
+}
+fn default_argon_iterations() -> u32 {
+    3
+}
+
+impl Default for EncryptionSettings {
+    fn default() -> Self {
+        Self {
+            argon_memory: default_argon_memory(),
+            argon_iterations: default_argon_iterations(),
+        }
+    }
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct UiSettings {
-    /// Confirm destructive actions without prompting
     #[serde(default)]
     pub assume: bool,
 
-    /// Default launcher to pre-select in TUI (optional)
     pub default_launcher: Option<String>,
 
-    /// Disable colored output
     #[serde(default)]
     pub no_color: bool,
 }
@@ -96,15 +91,8 @@ fn default_compression() -> u32 {
 fn true_value() -> bool {
     true
 }
-fn default_argon_memory() -> u32 {
-    65536
-}
-fn default_argon_iterations() -> u32 {
-    3
-}
 
 impl Config {
-    /// Load config from standard location or env override
     pub fn load() -> Result<Self> {
         if let Ok(config_path) = std::env::var("PANDORA_CONFIG") {
             return Self::from_file(&config_path).with_context(|| {
@@ -138,7 +126,6 @@ impl Config {
         Ok(config)
     }
 
-    /// Save example config to disk.
     pub fn save_example(path: impl AsRef<std::path::Path>) -> Result<()> {
         let path = path.as_ref();
         let home = home_dir().unwrap_or_else(|| PathBuf::from("~"));
@@ -163,7 +150,6 @@ impl Config {
         Ok(())
     }
 
-    /// Get path for specific launcher, checking env first, then config
     pub fn get_launcher_path(&self, launcher: crate::cli::Launcher) -> Option<PathBuf> {
         use crate::cli::Launcher;
 
@@ -196,7 +182,6 @@ impl Config {
         }
     }
 
-    /// Get backup directory (env > config > default).
     pub fn get_backup_dir(&self) -> Option<PathBuf> {
         std::env::var("PANDORA_BACKUP_DIR")
             .ok()

@@ -16,7 +16,7 @@ fn get_backup_dir(config: &Config, launcher: Launcher, game: &str) -> Result<Pat
         backup_dir.clone()
     } else {
         dirs::data_dir()
-            .context("Could not determine data directory")?
+            .context("Could not determine data directory...")?
             .join("pandora/backups")
     };
 
@@ -90,7 +90,7 @@ pub fn backup(
     };
     let enc_path = zip_file.with_extension("zip.enc");
 
-    crypto::encrypt_file(&zip_file, &enc_path, &pass)?;
+    crypto::encrypt_file(&zip_file, &enc_path, &pass, &config.encryption)?;
 
     if !keep_plaintext {
         fs::remove_file(&zip_file)
@@ -154,7 +154,7 @@ pub fn restore(
             };
             let temp = tempfile::NamedTempFile::with_suffix(".zip")?;
             let temp_path = temp.path().to_path_buf();
-            crypto::decrypt_file(&backup_file, &temp_path, &pass)
+            crypto::decrypt_file(&backup_file, &temp_path, &pass, &config.encryption)
                 .context("Decryption failed - wrong password or corrupted file")?;
             (temp_path, Some(temp))
         } else {
