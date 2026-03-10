@@ -8,6 +8,7 @@ pub mod crypto;
 pub mod utils;
 
 pub mod launchers {
+    pub mod cemu;
     pub mod citra;
     pub mod citron;
     pub mod dolphin;

@@ -204,9 +204,7 @@ pub fn list_steam() -> Result<()> {
         println!("No games found in Steam common folders...");
         let scanned = find_common_directories();
         if scanned.is_empty() {
-            println!(
-                "No Steam libraries discovered. Try setting STEAM_PATH or STEAM_LIBRARY environment variable."
-            );
+            println!("No Steam libraries discovered. Try setting STEAM_PATH...");
         } else {
             println!("Scanned directories:");
             for dir in scanned {
@@ -226,7 +224,7 @@ pub fn find_steam_games() -> Result<Vec<Game>> {
     let common_dirs = find_common_directories();
 
     if common_dirs.is_empty() {
-        anyhow::bail!("No Steam 'common' directories found. Try setting STEAM_PATH.");
+        anyhow::bail!("No Steam 'common' directories found. Try setting STEAM_PATH...");
     }
 
     let mut games = Vec::new();

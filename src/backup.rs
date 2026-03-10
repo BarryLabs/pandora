@@ -1,6 +1,6 @@
 use crate::cli::Launcher;
 use crate::crypto;
-use crate::launchers::{citra, citron, dolphin, pcsx2, steam, torzu, yuzu};
+use crate::launchers::{cemu, citra, citron, dolphin, pcsx2, steam, torzu, yuzu};
 use crate::models::Game;
 use crate::utils::{clear_dir, sanitize, unzip_file, zip_dir};
 use anyhow::{Context, Result, bail};
@@ -23,6 +23,7 @@ fn get_backup_dir(launcher: Launcher, game: &str) -> Result<PathBuf> {
 
 pub fn find_games(launcher: Launcher) -> Result<Vec<Game>> {
     match launcher {
+        Launcher::Cemu => cemu::find_cemu_games(),
         Launcher::Citra => citra::find_citra_games(),
         Launcher::Citron => citron::find_citron_games(),
         Launcher::Dolphin => dolphin::find_dolphin_games(),

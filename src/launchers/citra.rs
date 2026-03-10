@@ -1,13 +1,12 @@
 use crate::models::Game;
 use anyhow::{Context, Result};
-use dirs;
 use std::path::PathBuf;
 use walkdir::WalkDir;
 
 pub fn get_save_location() -> Option<PathBuf> {
     if let Ok(path) = std::env::var("CITRA_PATH") {
         let path = PathBuf::from(path);
-        if path.exists() {
+        if path.join("sdmc").exists() || path.join("nand").exists() {
             return Some(path);
         }
     }
@@ -24,133 +23,118 @@ pub fn get_save_location() -> Option<PathBuf> {
         let mut c = vec![
             dirs::data_dir().map(|d| d.join("Citra")),
             dirs::config_dir().map(|d| d.join("Citra")),
-            dirs::home_dir().map(|h| h.join("AppData/Roaming/Citra")),
-            Some(PathBuf::from("C:/Citra")),
         ];
-        for drive in ['D', 'E', 'F', 'G'] {
+        for drive in 'D'..='Z' {
             c.push(Some(PathBuf::from(format!("{}:\\Citra", drive))));
-            c.push(Some(PathBuf::from(format!("{}:\\Games\\Citra", drive))));
         }
         c
     };
 
     #[cfg(target_os = "macos")]
-    let candidates = [
-        dirs::home_dir().map(|h| h.join("Library/Application Support/Citra")),
-        dirs::data_dir().map(|d| d.join("Citra")),
-    ];
+    let candidates = [dirs::home_dir().map(|h| h.join("Library/Application Support/Citra"))];
 
     #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     let candidates: [Option<PathBuf>; 0] = [];
 
-    for candidate in candidates.iter().flatten() {
-        if candidate.join("sdmc").exists() || candidate.join("nand").exists() {
-            return Some(candidate.clone());
-        }
-    }
-    None
+    candidates
+        .into_iter()
+        .flatten()
+        .find(|p| p.join("sdmc").exists() || p.join("nand").exists())
 }
 
 pub fn list_citra() -> Result<()> {
     let games = find_citra_games()?;
     if games.is_empty() {
-        println!("No Citra saves found.");
+        println!("No Citra saves found...");
     } else {
         for game in games {
-            let type_tag = if game.save_path.is_file() {
+            let tag = if game.save_path.is_file() {
                 "[file]"
             } else {
                 "[dir]"
             };
-            println!("{} {} ({})", game.name, type_tag, game.save_path.display());
+            println!("{} {} ({})", game.name, tag, game.save_path.display());
         }
     }
     Ok(())
 }
 
 pub fn find_citra_games() -> Result<Vec<Game>> {
-    let base = get_save_location().context("Citra not found")?;
+    let base =
+        get_save_location().context("Citra save directory not found. Try setting CITRA_PATH...")?;
     let mut games = vec![];
 
-    let sdmc_path = base.join("sdmc");
-    if sdmc_path.exists() {
-        let n3ds_path = sdmc_path.join("Nintendo 3DS");
-
-        if n3ds_path.exists() {
-            for entry in WalkDir::new(&n3ds_path).min_depth(1).max_depth(10) {
+    let sdmc = base.join("sdmc");
+    if sdmc.exists() {
+        let n3ds = sdmc.join("Nintendo 3DS");
+        if n3ds.exists() {
+            for entry in WalkDir::new(&n3ds).min_depth(1).max_depth(10) {
                 let entry = entry?;
                 if entry.file_name() == "data" && entry.file_type().is_dir() {
                     let path = entry.path();
-
-                    if let Some(low_id) = path.parent().and_then(|p| p.file_name()) {
-                        let low = low_id.to_string_lossy();
-                        if low.len() == 8 && low.chars().all(|c| c.is_ascii_hexdigit()) {
-                            if let Some(high_id) = path
-                                .parent()
-                                .and_then(|p| p.parent())
-                                .and_then(|p| p.file_name())
-                            {
-                                let high = high_id.to_string_lossy();
-                                if high.len() == 8 && high.chars().all(|c| c.is_ascii_hexdigit()) {
-                                    let title_id =
-                                        format!("{}_{}", high.to_uppercase(), low.to_uppercase());
-                                    games.push(Game {
-                                        name: format!("3DS_{}", title_id),
-                                        save_path: path.to_path_buf(),
-                                    });
-                                }
-                            }
+                    if let (Some(low), Some(high)) = (
+                        path.parent().and_then(|p| p.file_name()),
+                        path.parent()
+                            .and_then(|p| p.parent())
+                            .and_then(|p| p.file_name()),
+                    ) {
+                        let low_str = low.to_string_lossy();
+                        let high_str = high.to_string_lossy();
+                        if low_str.len() == 16 && high_str.len() == 16 {
+                            games.push(Game {
+                                name: format!("3DS_{}_{}", &high_str[..8], &low_str[..8]),
+                                save_path: path.to_path_buf(),
+                            });
                         }
                     }
                 }
             }
         }
-
         if !games
             .iter()
             .any(|g| g.name.starts_with("3DS_") && g.name.len() > 8)
         {
             games.push(Game {
                 name: "3DS_SDMC".to_string(),
-                save_path: sdmc_path,
+                save_path: sdmc,
             });
         }
     }
 
-    let nand_path = base.join("nand");
-    if nand_path.exists() {
+    let nand = base.join("nand");
+    if nand.exists() {
         games.push(Game {
             name: "3DS_NAND".to_string(),
-            save_path: nand_path,
+            save_path: nand,
         });
     }
 
-    let states_path = base.join("states");
-    if states_path.exists() {
-        for entry in std::fs::read_dir(&states_path)? {
+    let states = base.join("states");
+    if states.exists() {
+        let mut found_states = false;
+        for entry in std::fs::read_dir(&states)? {
             let entry = entry?;
             if !entry.file_type()?.is_file() {
                 continue;
             }
-
             let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with("Citra_") && (name.ends_with(".cst") || name.contains(".cst")) {
-                let stem = name.split('.').next().unwrap_or(&name);
+            if name.ends_with(".cst") {
+                found_states = true;
+                let stem = name.trim_end_matches(".cst");
                 games.push(Game {
-                    name: format!("3DS_State_{}", stem.strip_prefix("Citra_").unwrap_or(stem)),
+                    name: format!("State_{}", stem),
                     save_path: entry.path(),
                 });
             }
         }
-
-        if games.iter().all(|g| !g.name.starts_with("3DS_State_")) {
+        if !found_states {
             games.push(Game {
-                name: "3DS_States".to_string(),
-                save_path: states_path,
+                name: "States".to_string(),
+                save_path: states,
             });
         }
     }
 
-    games.sort_by(|a, b| a.name.cmp(&b.name));
+    games.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     Ok(games)
 }

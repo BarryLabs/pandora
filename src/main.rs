@@ -10,6 +10,7 @@ fn main() -> Result<()> {
 
     match cli.command {
         Commands::List { launcher } => match launcher {
+            Some(Launcher::Cemu) => launchers::cemu::list_cemu()?,
             Some(Launcher::Citra) => launchers::citra::list_citra()?,
             Some(Launcher::Citron) => launchers::citron::list_citron()?,
             Some(Launcher::Dolphin) => launchers::dolphin::list_dolphin()?,
@@ -81,6 +82,7 @@ fn main() -> Result<()> {
 
             if all {
                 let games = match launcher {
+                    Launcher::Cemu => pandora::launchers::cemu::find_cemu_games()?,
                     Launcher::Citra => pandora::launchers::citra::find_citra_games()?,
                     Launcher::Citron => pandora::launchers::citron::find_citron_games()?,
                     Launcher::Dolphin => pandora::launchers::dolphin::find_dolphin_games()?,
@@ -99,6 +101,7 @@ fn main() -> Result<()> {
                 pandora::backup::backup(launcher, &game_name, encrypt, keep_plaintext, password)?;
             } else {
                 let games = match launcher {
+                    Launcher::Cemu => pandora::launchers::cemu::find_cemu_games()?,
                     Launcher::Citra => pandora::launchers::citra::find_citra_games()?,
                     Launcher::Citron => pandora::launchers::citron::find_citron_games()?,
                     Launcher::Dolphin => pandora::launchers::dolphin::find_dolphin_games()?,

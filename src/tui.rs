@@ -81,6 +81,7 @@ enum MessageType {
 impl App {
     fn new() -> Result<Self> {
         let candidates = vec![
+            (Launcher::Cemu, "🎮 Cemu".to_string()),
             (Launcher::Citra, "👻 Citra".to_string()),
             (Launcher::Citron, "🎮 Citron".to_string()),
             (Launcher::Dolphin, "🐬 Dolphin".to_string()),
@@ -93,6 +94,9 @@ impl App {
         let mut launchers = Vec::new();
         for (launcher, name) in candidates {
             let has_games = match launcher {
+                Launcher::Cemu => launchers::cemu::find_cemu_games()
+                    .map(|g| !g.is_empty())
+                    .unwrap_or(false),
                 Launcher::Citra => launchers::citra::find_citra_games()
                     .map(|g| !g.is_empty())
                     .unwrap_or(false),
@@ -124,7 +128,7 @@ impl App {
         let (message, _msg_type) = if launchers.is_empty() {
             (
                 Some(
-                    "No save files detected for any launcher ✨\nInstall games or check paths."
+                    "No save files detected for any launcher ✨\nInstall games or check paths..."
                         .to_string(),
                 ),
                 MessageType::Error,
@@ -160,6 +164,7 @@ impl App {
     fn load_games(&mut self) -> Result<()> {
         let launcher = self.launchers[self.selected_launcher].0;
         self.games = match launcher {
+            Launcher::Cemu => launchers::cemu::find_cemu_games().unwrap_or_default(),
             Launcher::Citra => launchers::citra::find_citra_games().unwrap_or_default(),
             Launcher::Citron => launchers::citron::find_citron_games().unwrap_or_default(),
             Launcher::Dolphin => launchers::dolphin::find_dolphin_games().unwrap_or_default(),

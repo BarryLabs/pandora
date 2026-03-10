@@ -1,12 +1,11 @@
 use crate::models::Game;
 use anyhow::{Context, Result};
-use dirs;
 use std::path::PathBuf;
 
 pub fn get_save_location() -> Option<PathBuf> {
     if let Ok(path) = std::env::var("TORZU_PATH") {
         let path = PathBuf::from(path);
-        if path.exists() {
+        if path.join("nand/user/save").exists() {
             return Some(path);
         }
     }
@@ -22,9 +21,8 @@ pub fn get_save_location() -> Option<PathBuf> {
         let mut c = vec![
             dirs::data_dir().map(|d| d.join("torzu")),
             dirs::document_dir().map(|d| d.join("torzu")),
-            Some(PathBuf::from("C:/Program Files/torzu/portable")),
         ];
-        for drive in ['D', 'E', 'F'] {
+        for drive in 'D'..='Z' {
             c.push(Some(PathBuf::from(format!("{}:\\torzu", drive))));
         }
         c
@@ -36,50 +34,48 @@ pub fn get_save_location() -> Option<PathBuf> {
     #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     let candidates: [Option<PathBuf>; 0] = [];
 
-    for candidate in candidates.iter().flatten() {
-        if candidate.join("nand").exists() || candidate.join("sdmc").exists() {
-            return Some(candidate.clone());
-        }
-    }
-
-    if let Some(yuzu_path) = crate::launchers::yuzu::get_save_location() {
-        if yuzu_path.join("nand").join("torzu").exists() {
-            return Some(yuzu_path);
-        }
-    }
-
-    None
-}
-
-fn get_nand_path(base: &PathBuf) -> PathBuf {
-    base.join("nand/user/save")
+    candidates
+        .into_iter()
+        .flatten()
+        .find(|p| p.join("nand/user/save").exists())
 }
 
 pub fn list_torzu() -> Result<()> {
-    for game in find_torzu_games()? {
-        println!("{} ({})", game.name, game.save_path.display());
+    let games = find_torzu_games()?;
+    if games.is_empty() {
+        println!("No Torzu saves found...");
+    } else {
+        for game in games {
+            let tag = if game.save_path.is_file() {
+                "[file]"
+            } else {
+                "[dir]"
+            };
+            println!("{} {} ({})", game.name, tag, game.save_path.display());
+        }
     }
     Ok(())
 }
 
 pub fn find_torzu_games() -> Result<Vec<Game>> {
-    let base_path = get_save_location().context("Torzu not found")?;
+    let base =
+        get_save_location().context("Torzu save directory not found. Try setting TORZU_PATH...")?;
     let mut games = vec![];
 
-    let nand_saves = get_nand_path(&base_path);
-    if nand_saves.exists() {
-        for entry in std::fs::read_dir(&nand_saves)? {
+    let saves = base.join("nand/user/save");
+    if saves.exists() {
+        for entry in std::fs::read_dir(&saves)? {
             let entry = entry?;
             if entry.file_type()?.is_dir() {
                 let title_id = entry.file_name().to_string_lossy().to_string();
                 games.push(Game {
-                    name: format!("Torzu_{}", title_id),
+                    name: format!("Switch_{}", title_id),
                     save_path: entry.path(),
                 });
             }
         }
     }
 
-    games.sort_by(|a, b| a.name.cmp(&b.name));
+    games.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     Ok(games)
 }

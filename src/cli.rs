@@ -42,6 +42,7 @@ pub enum Commands {
 
 #[derive(Clone, Copy, Debug, ValueEnum, PartialEq, Eq)]
 pub enum Launcher {
+    Cemu,
     Citra,
     Citron,
     Dolphin,
@@ -54,6 +55,7 @@ pub enum Launcher {
 impl std::fmt::Display for Launcher {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Launcher::Cemu => write!(f, "cemu"),
             Launcher::Citra => write!(f, "citra"),
             Launcher::Citron => write!(f, "citron"),
             Launcher::Dolphin => write!(f, "dolphin"),
