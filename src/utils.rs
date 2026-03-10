@@ -8,15 +8,58 @@ pub fn sanitize(name: &str) -> String {
     name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_")
 }
 
-pub fn zip_dir(src: &Path, dst: &Path) -> Result<()> {
+fn should_exclude(path: &Path, patterns: &[String]) -> bool {
+    if patterns.is_empty() {
+        return false;
+    }
+
+    let path_str = path.to_string_lossy();
+
+    patterns.iter().any(|pattern| {
+        if pattern.contains('*') || pattern.contains('?') {
+            if pattern.starts_with('*') && pattern.ends_with('*') {
+                path_str.contains(&pattern[1..pattern.len() - 1])
+            } else if pattern.starts_with('*') {
+                path_str.ends_with(&pattern[1..])
+            } else if pattern.ends_with('*') {
+                path_str.starts_with(&pattern[..pattern.len() - 1])
+            } else {
+                path_str.contains(pattern)
+            }
+        } else {
+            path_str.contains(pattern)
+        }
+    })
+}
+
+pub fn zip_dir(
+    src: &Path,
+    dst: &Path,
+    compression_level: i64,
+    exclude_patterns: &[String],
+) -> Result<()> {
     let file = fs::File::create(dst)?;
     let mut zip = zip::ZipWriter::new(file);
-    let options: FileOptions<()> =
-        FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+
+    let level = compression_level.clamp(0, 9);
+
+    // Fix: Level 0 (no compression) requires Stored method
+    let options: FileOptions<()> = if level == 0 {
+        FileOptions::default().compression_method(zip::CompressionMethod::Stored)
+    } else {
+        FileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated)
+            .compression_level(Some(level))
+    };
 
     for entry in WalkDir::new(src) {
         let entry = entry?;
         let path = entry.path();
+
+        if should_exclude(path, exclude_patterns) {
+            continue;
+        }
+
         let relative = path.strip_prefix(src)?;
         let name = relative.to_string_lossy().replace('\\', "/");
 
@@ -30,6 +73,19 @@ pub fn zip_dir(src: &Path, dst: &Path) -> Result<()> {
     }
     zip.finish()?;
     Ok(())
+}
+
+pub fn zip_dir_with_settings(
+    src: &Path,
+    dst: &Path,
+    settings: &crate::config::BackupSettings,
+) -> Result<()> {
+    zip_dir(
+        src,
+        dst,
+        settings.compression_level,
+        &settings.exclude_patterns,
+    )
 }
 
 pub fn unzip_file(src: &Path, dst: &Path) -> Result<()> {

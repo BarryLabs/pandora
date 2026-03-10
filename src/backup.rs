@@ -3,7 +3,7 @@ use crate::config::Config;
 use crate::crypto;
 use crate::launchers::{cemu, citra, citron, dolphin, pcsx2, shadps4, steam, torzu, yuzu};
 use crate::models::Game;
-use crate::utils::{clear_dir, sanitize, unzip_file, zip_dir};
+use crate::utils::{clear_dir, sanitize, unzip_file, zip_dir_with_settings};
 use anyhow::{Context, Result, bail};
 use chrono::Local;
 use std::fs;
@@ -39,15 +39,23 @@ pub fn find_games(config: &Config, launcher: Launcher) -> Result<Vec<Game>> {
     }
 }
 
-fn backup_single_file(src: &Path, dst: &Path) -> Result<()> {
+fn backup_single_file(src: &Path, dst: &Path, compression_level: i64) -> Result<()> {
     let file = fs::File::create(dst)?;
     let mut zip = zip::ZipWriter::new(file);
-    let options: FileOptions<()> =
-        FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+
+    let level = compression_level.clamp(0, 9);
+
+    let options: FileOptions<()> = if level == 0 {
+        FileOptions::default().compression_method(zip::CompressionMethod::Stored)
+    } else {
+        FileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated)
+            .compression_level(Some(level))
+    };
 
     let name = src
         .file_name()
-        .context("Invalid file name")?
+        .context("Invalid file name...")?
         .to_string_lossy();
     zip.start_file(name, options)?;
     let mut f = fs::File::open(src)?;
@@ -75,9 +83,13 @@ pub fn backup(
     let zip_file = backup_dir.join(format!("{}.zip", timestamp));
 
     if target.save_path.is_file() {
-        backup_single_file(&target.save_path, &zip_file)?;
+        backup_single_file(
+            &target.save_path,
+            &zip_file,
+            config.backup.compression_level,
+        )?;
     } else {
-        zip_dir(&target.save_path, &zip_file)?;
+        zip_dir_with_settings(&target.save_path, &zip_file, &config.backup)?;
     }
 
     if !encrypt {
@@ -86,7 +98,7 @@ pub fn backup(
 
     let pass = match password {
         Some(p) => p.to_string(),
-        None => crypto::get_password_confirm().context("Failed to get encryption password")?,
+        None => crypto::get_password_confirm().context("Failed to get encryption password...")?,
     };
     let enc_path = zip_file.with_extension("zip.enc");
 
@@ -94,7 +106,7 @@ pub fn backup(
 
     if !keep_plaintext {
         fs::remove_file(&zip_file)
-            .with_context(|| format!("Failed to remove plaintext: {}", zip_file.display()))?;
+            .with_context(|| format!("Failed to remove plaintext: {}...", zip_file.display()))?;
     }
 
     Ok(enc_path)
@@ -141,7 +153,7 @@ pub fn restore(
                     .unwrap_or(UNIX_EPOCH)
             })
             .map(|e| e.path())
-            .context("No backups found")?,
+            .context("No backups found...")?,
     };
 
     let is_encrypted = backup_file.extension().map(|e| e == "enc").unwrap_or(false);
@@ -150,12 +162,12 @@ pub fn restore(
         if is_encrypted || force_decrypt {
             let pass = match password {
                 Some(p) => p.to_string(),
-                None => crypto::get_password().context("Failed to get decryption password")?,
+                None => crypto::get_password().context("Failed to get decryption password...")?,
             };
             let temp = tempfile::NamedTempFile::with_suffix(".zip")?;
             let temp_path = temp.path().to_path_buf();
             crypto::decrypt_file(&backup_file, &temp_path, &pass, &config.encryption)
-                .context("Decryption failed - wrong password or corrupted file")?;
+                .context("Decryption failed - wrong password or corrupted file...")?;
             (temp_path, Some(temp))
         } else {
             (backup_file.clone(), None)
@@ -166,9 +178,13 @@ pub fn restore(
 
     if target.save_path.exists() {
         if target.save_path.is_file() {
-            backup_single_file(&target.save_path, &safety_path)?;
+            backup_single_file(
+                &target.save_path,
+                &safety_path,
+                config.backup.compression_level,
+            )?;
         } else {
-            zip_dir(&target.save_path, &safety_path)?;
+            zip_dir_with_settings(&target.save_path, &safety_path, &config.backup)?;
         }
     }
 

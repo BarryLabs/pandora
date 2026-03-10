@@ -6,15 +6,12 @@ use std::path::PathBuf;
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Config {
     pub paths: EmulatorPaths,
-
     pub backup: BackupSettings,
-
     pub encryption: EncryptionSettings,
-
     pub ui: UiSettings,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct EmulatorPaths {
     pub cemu: Option<PathBuf>,
     pub citra: Option<PathBuf>,
@@ -29,67 +26,74 @@ pub struct EmulatorPaths {
     pub backup_dir: Option<PathBuf>,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+impl Default for EmulatorPaths {
+    fn default() -> Self {
+        Self {
+            cemu: None,
+            citra: None,
+            citron: None,
+            dolphin: None,
+            pcsx2: None,
+            shadps4: None,
+            steam: None,
+            torzu: None,
+            yuzu: None,
+            backup_dir: Some(
+                dirs::data_local_dir()
+                    .map(|d| d.join("pandora/backups"))
+                    .unwrap_or_else(|| PathBuf::from("backups")),
+            ),
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct BackupSettings {
-    #[serde(default)]
     pub default_encrypt: bool,
-
-    #[serde(default)]
     pub keep_plaintext: bool,
-
-    #[serde(default = "default_compression")]
-    pub compression_level: u32,
-
+    pub compression_level: i64,
     pub retention_count: Option<usize>,
-
-    #[serde(default)]
     pub exclude_patterns: Vec<String>,
-
-    #[serde(default = "true_value")]
     pub pre_restore_backup: bool,
+}
+
+impl Default for BackupSettings {
+    fn default() -> Self {
+        Self {
+            default_encrypt: false,
+            keep_plaintext: false,
+            compression_level: 6,
+            retention_count: None,
+            exclude_patterns: Vec::new(),
+            pre_restore_backup: true,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct EncryptionSettings {
-    #[serde(default = "default_argon_memory")]
     pub argon_memory: u32,
-
-    #[serde(default = "default_argon_iterations")]
     pub argon_iterations: u32,
-}
-
-fn default_argon_memory() -> u32 {
-    65536
-}
-fn default_argon_iterations() -> u32 {
-    3
 }
 
 impl Default for EncryptionSettings {
     fn default() -> Self {
         Self {
-            argon_memory: default_argon_memory(),
-            argon_iterations: default_argon_iterations(),
+            argon_memory: 65536,
+            argon_iterations: 3,
         }
     }
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct UiSettings {
-    #[serde(default)]
     pub assume: bool,
-
-    pub default_launcher: Option<String>,
-
-    #[serde(default)]
-    pub no_color: bool,
 }
 
-fn default_compression() -> u32 {
-    6
-}
-fn true_value() -> bool {
-    true
+impl Default for UiSettings {
+    fn default() -> Self {
+        Self { assume: false }
+    }
 }
 
 impl Config {
@@ -117,11 +121,16 @@ impl Config {
     }
 
     fn from_file(path: impl AsRef<std::path::Path>) -> Result<Self> {
-        let content = std::fs::read_to_string(path.as_ref())
-            .with_context(|| format!("Failed to read config file: {}", path.as_ref().display()))?;
+        let content = std::fs::read_to_string(path.as_ref()).with_context(|| {
+            format!("Failed to read config file: {}...", path.as_ref().display())
+        })?;
 
-        let config: Config = toml::from_str(&content)
-            .with_context(|| format!("Failed to parse config file: {}", path.as_ref().display()))?;
+        let config: Config = toml::from_str(&content).with_context(|| {
+            format!(
+                "Failed to parse config file: {}...",
+                path.as_ref().display()
+            )
+        })?;
 
         Ok(config)
     }
@@ -132,14 +141,7 @@ impl Config {
 
         let example = Config {
             paths: EmulatorPaths {
-                citra: Some(home.join(".local/share/citra-emu")),
-                yuzu: Some(home.join(".local/share/yuzu")),
-                ..Default::default()
-            },
-            backup: BackupSettings {
-                default_encrypt: false,
-                retention_count: Some(20),
-                exclude_patterns: vec!["*.tmp".to_string(), "cache/*".to_string()],
+                steam: Some(home.join(".local/share/steam")),
                 ..Default::default()
             },
             ..Default::default()
