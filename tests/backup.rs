@@ -13,7 +13,7 @@ fn test_backup_creates_zip_with_timestamp() -> anyhow::Result<()> {
     fs::create_dir_all(&backup_dir)?;
 
     let zip_path = backup_dir.join("20240115_120000.zip");
-    pandora::utils::zip_dir(&game_dir, &zip_path)?;
+    pandora::utils::zip_dir(&game_dir, &zip_path, 6, &[])?;
 
     assert!(zip_path.exists());
 
@@ -34,13 +34,15 @@ fn test_encrypted_backup_workflow() -> anyhow::Result<()> {
     fs::write(game_dir.join("data.bin"), "game data")?;
 
     let zip_path = temp.path().join("backup.zip");
-    pandora::utils::zip_dir(&game_dir, &zip_path)?;
+    pandora::utils::zip_dir(&game_dir, &zip_path, 6, &[])?;
+
+    let config = pandora::config::Config::load().unwrap_or_default();
 
     let enc_path = temp.path().join("backup.zip.enc");
-    pandora::crypto::encrypt_file(&zip_path, &enc_path, "secure_pass")?;
+    pandora::crypto::encrypt_file(&zip_path, &enc_path, "secure_pass", &config.encryption)?;
 
     let dec_path = temp.path().join("decrypted.zip");
-    pandora::crypto::decrypt_file(&enc_path, &dec_path, "secure_pass")?;
+    pandora::crypto::decrypt_file(&enc_path, &dec_path, "secure_pass", &config.encryption)?;
 
     let restored = temp.path().join("restored");
     pandora::utils::unzip_file(&dec_path, &restored)?;

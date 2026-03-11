@@ -1,6 +1,14 @@
+use pandora::config::EncryptionSettings;
 use pandora::crypto::{decrypt_file, encrypt_file};
 use std::fs;
 use tempfile::tempdir;
+
+fn test_settings() -> EncryptionSettings {
+    EncryptionSettings {
+        argon_memory: 65536,
+        argon_iterations: 2,
+    }
+}
 
 #[test]
 fn encrypt_decrypt_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
@@ -12,8 +20,10 @@ fn encrypt_decrypt_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
     let original_data = b"\x00\x01\x02\x03SAVE\xFF\xFE";
     fs::write(&original, original_data).expect("Failed to write test file...");
 
-    encrypt_file(&original, &encrypted, "1password1")?;
-    decrypt_file(&encrypted, &decrypted, "1password1")?;
+    let settings = test_settings();
+
+    let _size = encrypt_file(&original, &encrypted, "1password1", &settings)?;
+    decrypt_file(&encrypted, &decrypted, "1password1", &settings)?;
 
     let restored = fs::read(&decrypted)?;
     assert_eq!(
@@ -37,9 +47,12 @@ fn wrong_password_fails_gracefully() {
     let output = dir.path().join("out.bin");
 
     fs::write(&original, "secret").unwrap();
-    encrypt_file(&original, &encrypted, "correct").unwrap();
 
-    let result = decrypt_file(&encrypted, &output, "wrong");
+    let settings = test_settings();
+
+    encrypt_file(&original, &encrypted, "correct", &settings).unwrap();
+
+    let result = decrypt_file(&encrypted, &output, "wrong", &settings);
 
     assert!(result.is_err(), "Should fail with wrong password...");
     assert!(

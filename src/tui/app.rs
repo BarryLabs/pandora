@@ -1,4 +1,3 @@
-
 use crate::cli::Launcher;
 use crate::config::Config;
 use crate::{backup, launchers};
@@ -83,7 +82,10 @@ impl App {
 
         let (message, message_type) = if launchers.is_empty() {
             (
-                Some("No save files detected for any launcher ✨\nInstall games or check paths...".to_string()),
+                Some(
+                    "No save files detected for any launcher ✨\nInstall games or check paths..."
+                        .to_string(),
+                ),
                 MessageType::Error,
             )
         } else {
@@ -152,20 +154,39 @@ impl App {
     pub(crate) fn load_games(&mut self) -> Result<()> {
         let launcher = self.launchers[self.selected_launcher].0;
         self.games = match launcher {
-            Launcher::Cemu => launchers::cemu::find_cemu_games(Some(&self.config)).unwrap_or_default(),
-            Launcher::Citra => launchers::citra::find_citra_games(Some(&self.config)).unwrap_or_default(),
-            Launcher::Citron => launchers::citron::find_citron_games(Some(&self.config)).unwrap_or_default(),
-            Launcher::Dolphin => launchers::dolphin::find_dolphin_games(Some(&self.config)).unwrap_or_default(),
-            Launcher::Pcsx2 => launchers::pcsx2::find_pcsx2_games(Some(&self.config)).unwrap_or_default(),
-            Launcher::Shadps4 => launchers::shadps4::find_shadps4_games(Some(&self.config)).unwrap_or_default(),
+            Launcher::Cemu => {
+                launchers::cemu::find_cemu_games(Some(&self.config)).unwrap_or_default()
+            }
+            Launcher::Citra => {
+                launchers::citra::find_citra_games(Some(&self.config)).unwrap_or_default()
+            }
+            Launcher::Citron => {
+                launchers::citron::find_citron_games(Some(&self.config)).unwrap_or_default()
+            }
+            Launcher::Dolphin => {
+                launchers::dolphin::find_dolphin_games(Some(&self.config)).unwrap_or_default()
+            }
+            Launcher::Pcsx2 => {
+                launchers::pcsx2::find_pcsx2_games(Some(&self.config)).unwrap_or_default()
+            }
+            Launcher::Shadps4 => {
+                launchers::shadps4::find_shadps4_games(Some(&self.config)).unwrap_or_default()
+            }
             Launcher::Steam => launchers::steam::find_steam_games().unwrap_or_default(),
-            Launcher::Torzu => launchers::torzu::find_torzu_games(Some(&self.config)).unwrap_or_default(),
-            Launcher::Yuzu => launchers::yuzu::find_yuzu_games(Some(&self.config)).unwrap_or_default(),
+            Launcher::Torzu => {
+                launchers::torzu::find_torzu_games(Some(&self.config)).unwrap_or_default()
+            }
+            Launcher::Yuzu => {
+                launchers::yuzu::find_yuzu_games(Some(&self.config)).unwrap_or_default()
+            }
         };
         self.selected_game = 0;
 
         if self.games.is_empty() {
-            self.set_message(format!("No games found for {:?}...", launcher), MessageType::Error);
+            self.set_message(
+                format!("No games found for {:?}...", launcher),
+                MessageType::Error,
+            );
         }
         Ok(())
     }

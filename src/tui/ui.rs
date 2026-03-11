@@ -44,7 +44,7 @@ impl App {
                     "↑↓/jk: Navigate | Enter: Actions | Esc: Back | q: Quit".to_string()
                 }
                 Screen::Actions => {
-                    "1-5: Quick | ↑↓/jk: Navigate | Enter: Confirm | Esc/b: Back | q: Quit"
+                    "1-3: Quick | ↑↓/jk: Navigate | Enter: Confirm | Esc/b: Back | q: Quit"
                         .to_string()
                 }
             }
@@ -147,11 +147,9 @@ impl App {
         };
 
         let actions = vec![
-            ("💾", "Backup Plain", "1"),
-            ("🔒", "Backup Encrypted", "2"),
-            ("📂", "Restore Latest Plain Backup", "3"),
-            ("🔓", "Restore Latest Encrypted Backup", "4"),
-            ("📋", "Restore Specific Backup", "5"),
+            ("💾", "Backup", "1"),
+            ("📂", "Restore Latest", "2"),
+            ("📋", "Browse Backups", "3"),
         ];
 
         let items: Vec<ListItem> = actions
@@ -166,8 +164,7 @@ impl App {
                 } else {
                     Style::default().fg(theme::TEXT)
                 };
-                let content = format!(" [{}] {} {} ", key, icon, desc);
-                ListItem::new(content).style(style)
+                ListItem::new(format!(" [{}] {} {} ", key, icon, desc)).style(style)
             })
             .collect();
 
@@ -186,38 +183,14 @@ impl App {
 
     fn draw_popup(&self, frame: &mut Frame) {
         let area = frame.area();
-        let popup_area = Rect::new(area.width / 4, area.height / 2 - 5, area.width / 2, 10);
-        frame.render_widget(Clear, popup_area);
 
         match &self.popup_mode {
-            PopupMode::Result { message, is_error } => {
-                let color = if *is_error {
-                    theme::ERROR
-                } else {
-                    theme::SUCCESS
-                };
-                let title = if *is_error {
-                    " ✗ Error "
-                } else {
-                    " ✓ Success "
-                };
-
-                let paragraph = Paragraph::new(message.as_str())
-                    .style(Style::default().fg(color))
-                    .alignment(Alignment::Center)
-                    .wrap(ratatui::widgets::Wrap { trim: true })
-                    .block(
-                        Block::default()
-                            .borders(Borders::ALL)
-                            .border_type(BorderType::Rounded)
-                            .title(title)
-                            .border_style(Style::default().fg(color)),
-                    );
-                frame.render_widget(paragraph, popup_area);
-            }
             PopupMode::Encrypt => {
+                let popup_area = centered_rect(50, 40, area);
+                frame.render_widget(Clear, popup_area);
+
                 let content = format!(
-                    "Enter encryption password:\n\n{}\n\nPress Enter to confirm",
+                    "Enter encryption password:\n\n{}\n\n[Enter] Confirm | [Esc] Cancel",
                     "*".repeat(self.popup_input.len())
                 );
                 let popup = Paragraph::new(content)
@@ -225,15 +198,18 @@ impl App {
                         Block::default()
                             .borders(Borders::ALL)
                             .border_type(BorderType::Rounded)
-                            .title(" 🔐 Encrypt ")
+                            .title(" 🔐 Encrypt Backup ")
                             .border_style(Style::default().fg(theme::PINK)),
                     )
                     .alignment(Alignment::Center);
                 frame.render_widget(popup, popup_area);
             }
             PopupMode::Decrypt => {
+                let popup_area = centered_rect(50, 40, area);
+                frame.render_widget(Clear, popup_area);
+
                 let content = format!(
-                    "Enter decryption password:\n\n{}\n\nPress Enter to confirm",
+                    "Enter decryption password:\n\n{}\n\n[Enter] Confirm | [Esc] Cancel",
                     "*".repeat(self.popup_input.len())
                 );
                 let popup = Paragraph::new(content)
@@ -241,13 +217,66 @@ impl App {
                         Block::default()
                             .borders(Borders::ALL)
                             .border_type(BorderType::Rounded)
-                            .title(" 🔓 Decrypt ")
+                            .title(" 🔓 Decrypt Backup ")
                             .border_style(Style::default().fg(theme::PINK)),
                     )
                     .alignment(Alignment::Center);
                 frame.render_widget(popup, popup_area);
             }
+            PopupMode::ConfirmEncrypt => {
+                let popup_area = centered_rect(50, 40, area);
+                frame.render_widget(Clear, popup_area);
+
+                let content = "Encrypt this backup?\n\n[y] Yes - password protect\n[n/Enter] No - plain text\n\n[Esc] Cancel";
+                let popup = Paragraph::new(content)
+                    .block(
+                        Block::default()
+                            .borders(Borders::ALL)
+                            .border_type(BorderType::Rounded)
+                            .title(" 🔐 Encrypt? ")
+                            .border_style(Style::default().fg(theme::PINK)),
+                    )
+                    .alignment(Alignment::Center);
+                frame.render_widget(popup, popup_area);
+            }
+            PopupMode::Confirm { action } => {
+                let popup_area = centered_rect(60, 40, area);
+                frame.render_widget(Clear, popup_area);
+
+                let description = match action {
+                    Action::RestoreLatest => {
+                        "Restore the most recent backup?\n\nThis will OVERWRITE current save files!"
+                    }
+                    Action::RestoreSpecific => {
+                        "Restore the selected backup?\n\nThis will OVERWRITE current save files!"
+                    }
+                    Action::Backup => "Create backup of current saves?",
+                };
+
+                let content = format!("{}\n\n[Enter] Confirm | [Esc] Cancel", description);
+                let paragraph = Paragraph::new(content)
+                    .style(Style::default().fg(theme::ERROR))
+                    .alignment(Alignment::Center)
+                    .wrap(ratatui::widgets::Wrap { trim: true })
+                    .block(
+                        Block::default()
+                            .borders(Borders::ALL)
+                            .border_type(BorderType::Rounded)
+                            .title(" ⚠️ Confirm ")
+                            .border_style(Style::default().fg(theme::ERROR)),
+                    );
+                frame.render_widget(paragraph, popup_area);
+            }
             PopupMode::SelectBackup => {
+                if self.available_backups.is_empty() {
+                    return;
+                }
+
+                let visible_items = (self.available_backups.len() as u16).min(10);
+                let popup_height = visible_items + 4;
+                let popup_area = centered_rect(70, popup_height, area);
+                frame.render_widget(Clear, popup_area);
+
                 let items: Vec<ListItem> = self
                     .available_backups
                     .iter()
@@ -274,54 +303,62 @@ impl App {
                         Block::default()
                             .borders(Borders::ALL)
                             .border_type(BorderType::Rounded)
-                            .title(" 📋 Select Backup (↑↓) ")
+                            .title(" 📋 Select Backup ")
                             .border_style(Style::default().fg(theme::LAVENDER)),
                     )
                     .highlight_symbol("❀ ");
 
-                let visible_items = (self.available_backups.len() as u16).min(8);
-                let popup_height = visible_items + 4;
-                let popup_area = Rect::new(
-                    area.width / 4,
-                    area.height.saturating_sub(popup_height) / 2,
-                    area.width / 2,
-                    popup_height,
-                );
-
-                frame.render_widget(Clear, popup_area);
                 frame.render_stateful_widget(list, popup_area, &mut state);
             }
-            PopupMode::Confirm { action } => {
-                let action_desc = match action {
-                    Action::RestoreLatest => "Restore Latest Backup",
-                    Action::RestoreDecrypt => "Decrypt & Restore Latest",
-                    Action::RestoreSpecific => "Restore Selected Backup",
-                    _ => "Restore",
-                };
-                let game_name = if self.games.is_empty() {
-                    "Unknown"
-                } else {
-                    &self.games[self.selected_game].name
-                };
-                let content = format!(
-                    "⚠️  {}\n\nGame: {}\n\nThis will OVERWRITE your current save files!\n\nPress Enter to confirm or Esc to cancel.",
-                    action_desc, game_name
-                );
+            PopupMode::Result { message, is_error } => {
+                let popup_area = centered_rect(60, 50, area);
+                frame.render_widget(Clear, popup_area);
 
-                let paragraph = Paragraph::new(content)
-                    .style(Style::default().fg(theme::ERROR))
+                let color = if *is_error {
+                    theme::ERROR
+                } else {
+                    theme::SUCCESS
+                };
+                let title = if *is_error {
+                    " ✗ Error "
+                } else {
+                    " ✓ Success "
+                };
+
+                let paragraph = Paragraph::new(message.as_str())
+                    .style(Style::default().fg(color))
                     .alignment(Alignment::Center)
                     .wrap(ratatui::widgets::Wrap { trim: true })
                     .block(
                         Block::default()
                             .borders(Borders::ALL)
                             .border_type(BorderType::Rounded)
-                            .title(" ⚠️ Confirm ")
-                            .border_style(Style::default().fg(theme::ERROR)),
+                            .title(title)
+                            .border_style(Style::default().fg(color)),
                     );
                 frame.render_widget(paragraph, popup_area);
             }
-            _ => {}
+            PopupMode::None => {}
         }
     }
+}
+
+fn centered_rect(percent_x: u16, height: u16, r: Rect) -> Rect {
+    let popup_layout = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Min(1),
+            Constraint::Length(height),
+            Constraint::Min(1),
+        ])
+        .split(r);
+
+    Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Percentage((100 - percent_x) / 2),
+            Constraint::Percentage(percent_x),
+            Constraint::Percentage((100 - percent_x) / 2),
+        ])
+        .split(popup_layout[1])[1]
 }

@@ -7,10 +7,8 @@ pub enum Screen {
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Action {
-    BackupPlain,
-    BackupEncrypted,
+    Backup,
     RestoreLatest,
-    RestoreDecrypt,
     RestoreSpecific,
 }
 
@@ -20,6 +18,7 @@ pub enum PopupMode {
     Encrypt,
     Decrypt,
     SelectBackup,
+    ConfirmEncrypt,
     Confirm { action: Action },
     Result { message: String, is_error: bool },
 }

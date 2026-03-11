@@ -194,11 +194,11 @@ pub fn restore(
     let parent_dir = target
         .save_path
         .parent()
-        .context("Invalid save path: no parent directory")?;
+        .context("Invalid save path: no parent directory...")?;
 
     if !parent_dir.exists() {
         fs::create_dir_all(parent_dir)
-            .with_context(|| format!("Failed to create directory: {}", parent_dir.display()))?;
+            .with_context(|| format!("Failed to create directory: {}...", parent_dir.display()))?;
     }
 
     if is_file_backup {
@@ -249,4 +249,27 @@ pub fn list_backups(
 
     backups.sort_by(|a, b| b.0.cmp(&a.0));
     Ok(backups)
+}
+
+pub fn delete(config: &Config, launcher: Launcher, game_name: &str, backup_id: &str) -> Result<()> {
+    let backup_dir = get_backup_dir(config, launcher, game_name)?;
+
+    let enc_path = backup_dir.join(format!("{}.zip.enc", backup_id));
+    let plain_path = backup_dir.join(format!("{}.zip", backup_id));
+
+    let backup_path = if enc_path.exists() {
+        enc_path
+    } else if plain_path.exists() {
+        plain_path
+    } else {
+        anyhow::bail!("Backup not found: {}...", backup_id);
+    };
+
+    if backup_path.is_dir() {
+        std::fs::remove_dir_all(&backup_path)?;
+    } else {
+        std::fs::remove_file(&backup_path)?;
+    }
+
+    Ok(())
 }

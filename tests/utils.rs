@@ -15,13 +15,13 @@ fn test_zip_and_unzip_roundtrip() -> anyhow::Result<()> {
     let dst = temp.path().join("archive.zip");
     let extract = temp.path().join("extracted");
 
-    fs::create_dir(&src)?;
+    fs::create_dir_all(&src)?;
     fs::write(src.join("save.dat"), "save data")?;
     fs::write(src.join("config.ini"), "settings")?;
     fs::create_dir(src.join("subdir"))?;
     fs::write(src.join("subdir/nested.txt"), "nested")?;
 
-    zip_dir(&src, &dst)?;
+    zip_dir(&src, &dst, 6, &[])?;
     assert!(dst.exists());
 
     unzip_file(&dst, &extract)?;
@@ -38,7 +38,7 @@ fn test_clear_dir_removes_contents_but_keeps_dir() -> anyhow::Result<()> {
     let temp = tempfile::tempdir()?;
     let dir = temp.path().join("clearme");
 
-    fs::create_dir(&dir)?;
+    fs::create_dir_all(&dir)?;
     fs::write(dir.join("file.txt"), "content")?;
     fs::create_dir(dir.join("subdir"))?;
 

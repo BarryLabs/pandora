@@ -1,18 +1,36 @@
 use crate::backup;
-use crate::cli::Launcher;
 use crate::tui::app::App;
-use crate::tui::state::{Action, PopupMode, Screen};
+use crate::tui::state::{Action, PopupMode};
 use anyhow::Result;
 use crossterm::event::KeyCode;
 
 impl App {
     pub fn handle_popup_input(&mut self, key: KeyCode) -> Result<bool> {
-        if let PopupMode::Confirm { action } = &self.popup_mode {
-            let action = *action;
-            match key {
-                KeyCode::Enter => {
+        match &self.popup_mode {
+            PopupMode::Confirm { action } => {
+                let action = *action;
+                match key {
+                    KeyCode::Enter => {
+                        self.close_popup();
+                        self.execute_action(action)?;
+                        return Ok(true);
+                    }
+                    KeyCode::Esc => {
+                        self.close_popup();
+                        return Ok(true);
+                    }
+                    _ => return Ok(true),
+                }
+            }
+            PopupMode::ConfirmEncrypt => match key {
+                KeyCode::Char('y') => {
+                    self.popup_input.clear();
+                    self.popup_mode = PopupMode::Encrypt;
+                    return Ok(true);
+                }
+                KeyCode::Enter | KeyCode::Char('n') => {
                     self.close_popup();
-                    self.execute_action(action)?;
+                    self.execute_action(Action::Backup)?;
                     return Ok(true);
                 }
                 KeyCode::Esc => {
@@ -20,10 +38,7 @@ impl App {
                     return Ok(true);
                 }
                 _ => return Ok(true),
-            }
-        }
-
-        match &self.popup_mode {
+            },
             PopupMode::Result { .. } => {
                 if key == KeyCode::Enter || key == KeyCode::Esc {
                     self.close_popup();
@@ -90,7 +105,6 @@ impl App {
                 _ => Ok(true),
             },
             PopupMode::None => Ok(true),
-            _ => Ok(true),
         }
     }
 
@@ -108,19 +122,11 @@ impl App {
                 self.selected_action = 2;
                 self.trigger_action(2)?;
             }
-            KeyCode::Char('4') => {
-                self.selected_action = 3;
-                self.trigger_action(3)?;
-            }
-            KeyCode::Char('5') => {
-                self.selected_action = 4;
-                self.trigger_action(4)?;
-            }
             KeyCode::Down | KeyCode::Char('j') => {
-                self.selected_action = (self.selected_action + 1) % 5;
+                self.selected_action = (self.selected_action + 1) % 3;
             }
             KeyCode::Up | KeyCode::Char('k') => {
-                self.selected_action = (self.selected_action + 4) % 5;
+                self.selected_action = (self.selected_action + 2) % 3;
             }
             KeyCode::Enter => self.trigger_action(self.selected_action)?,
             KeyCode::Char('b') | KeyCode::Backspace => self.go_back(),
@@ -141,21 +147,32 @@ impl App {
 
     fn trigger_action(&mut self, action_index: usize) -> Result<()> {
         match action_index {
-            0 => self.initiate_action(Action::BackupPlain),
+            0 => {
+                self.show_popup = true;
+                self.popup_mode = PopupMode::ConfirmEncrypt;
+                self.current_action = Some(Action::Backup);
+            }
             1 => {
-                self.popup_input.clear();
-                self.show_popup = true;
-                self.popup_mode = PopupMode::Encrypt;
-                self.current_action = Some(Action::BackupEncrypted);
+                self.load_available_backups()?;
+                if self.available_backups.is_empty() {
+                    self.show_result("No backups found...".to_string(), true);
+                } else {
+                    let (_, is_encrypted) = &self.available_backups[0];
+                    if *is_encrypted {
+                        self.popup_input.clear();
+                        self.popup_mode = PopupMode::Decrypt;
+                        self.current_action = Some(Action::RestoreLatest);
+                    } else if self.config.ui.assume {
+                        self.execute_action(Action::RestoreLatest)?;
+                    } else {
+                        self.show_popup = true;
+                        self.popup_mode = PopupMode::Confirm {
+                            action: Action::RestoreLatest,
+                        };
+                    }
+                }
             }
-            2 => self.initiate_action(Action::RestoreLatest),
-            3 => {
-                self.popup_input.clear();
-                self.show_popup = true;
-                self.popup_mode = PopupMode::Decrypt;
-                self.current_action = Some(Action::RestoreDecrypt);
-            }
-            4 => {
+            2 => {
                 self.load_available_backups()?;
                 if self.available_backups.is_empty() {
                     self.show_result("No backups found...".to_string(), true);
@@ -171,25 +188,6 @@ impl App {
         Ok(())
     }
 
-    fn initiate_action(&mut self, action: Action) {
-        self.current_action = Some(action);
-        match action {
-            Action::RestoreLatest | Action::RestoreDecrypt | Action::RestoreSpecific => {
-                if self.config.ui.assume {
-                    if let Err(e) = self.execute_action(action) {
-                        self.show_result(format!("✗ Error: {}", e), true);
-                    }
-                } else {
-                    self.show_popup = true;
-                    self.popup_mode = PopupMode::Confirm { action };
-                }
-            }
-            Action::BackupPlain | Action::BackupEncrypted => {
-                let _ = self.execute_action(action);
-            }
-        }
-    }
-
     fn execute_action(&mut self, action: Action) -> Result<()> {
         if self.games.is_empty() {
             self.show_result("No game selected...".to_string(), true);
@@ -200,97 +198,71 @@ impl App {
         let game_name = self.games[self.selected_game].name.clone();
 
         match action {
-            Action::BackupPlain => {
-                match backup::backup(&self.config, launcher, &game_name, false, false, None) {
+            Action::Backup => {
+                let (encrypt, password) = if self.popup_mode == PopupMode::Encrypt {
+                    if self.popup_input.is_empty() {
+                        self.show_result("Password cannot be empty...".to_string(), true);
+                        return Ok(());
+                    }
+                    (true, Some(self.popup_input.as_str()))
+                } else {
+                    (false, None)
+                };
+
+                match backup::backup(&self.config, launcher, &game_name, encrypt, false, password) {
                     Ok(path) => {
+                        let icon = if encrypt { "🔒" } else { "💾" };
                         let filename = path
                             .file_name()
                             .map(|n| n.to_string_lossy())
-                            .unwrap_or_else(|| "unknown".into());
+                            .unwrap_or_default();
                         self.show_result(
                             format!(
-                                "✓ Backup successful!\n\nSaved: {}\n\nPress Enter to close...",
-                                filename
+                                "{} Backup successful!\n\nSaved: {}\n\nPress Enter",
+                                icon, filename
                             ),
                             false,
                         );
                     }
                     Err(e) => {
-                        self.show_result(
-                            format!("✗ Backup failed:\n{}\n\nPress Enter to close...", e),
-                            true,
-                        );
-                    }
-                }
-            }
-            Action::BackupEncrypted => {
-                if self.popup_input.is_empty() {
-                    self.show_result(
-                        "Password cannot be empty\n\nPress Enter to close...".to_string(),
-                        true,
-                    );
-                    return Ok(());
-                }
-                match backup::backup(
-                    &self.config,
-                    launcher,
-                    &game_name,
-                    true,
-                    false,
-                    Some(&self.popup_input),
-                ) {
-                    Ok(path) => {
-                        let filename = path
-                            .file_name()
-                            .map(|n| n.to_string_lossy())
-                            .unwrap_or_else(|| "unknown".into());
-                        self.show_result(format!("🔒 Encrypted backup successful!\n\nSaved: {}\n\nPress Enter to close...", filename), false);
-                    }
-                    Err(e) => {
-                        self.show_result(
-                            format!("✗ Encryption failed:\n{}\n\nPress Enter to close...", e),
-                            true,
-                        );
+                        self.show_result(format!("✗ Backup failed:\n{}\n\nPress Enter", e), true)
                     }
                 }
             }
             Action::RestoreLatest => {
-                match backup::restore(&self.config, launcher, &game_name, None, false, None) {
-                    Ok(_) => {
-                        self.show_result("✓ Restore complete!\nYour save has been restored.\n\nPress Enter to close...".to_string(), false);
-                    }
-                    Err(e) => {
+                let (backup_id, needs_decrypt) = self
+                    .available_backups
+                    .get(0)
+                    .map(|(id, enc)| (id.clone(), *enc))
+                    .unwrap_or_default();
+
+                let password = if needs_decrypt {
+                    if self.popup_input.is_empty() {
                         self.show_result(
-                            format!("✗ Restore failed:\n{}\n\nPress Enter to close...", e),
+                            "Password required for encrypted backup...".to_string(),
                             true,
                         );
+                        return Ok(());
                     }
-                }
-            }
-            Action::RestoreDecrypt => {
-                if self.popup_input.is_empty() {
-                    self.show_result(
-                        "Password cannot be empty\n\nPress Enter to close...".to_string(),
-                        true,
-                    );
-                    return Ok(());
-                }
+                    Some(self.popup_input.as_str())
+                } else {
+                    None
+                };
+
                 match backup::restore(
                     &self.config,
                     launcher,
                     &game_name,
-                    None,
-                    true,
-                    Some(&self.popup_input),
+                    Some(&backup_id),
+                    needs_decrypt,
+                    password,
                 ) {
-                    Ok(_) => {
-                        self.show_result("✓ Restore complete!\nYour save has been restored.\n\nPress Enter to close...".to_string(), false);
-                    }
+                    Ok(_) => self.show_result(
+                        "✓ Restore complete!\n\nPress Enter to close".to_string(),
+                        false,
+                    ),
                     Err(e) => {
-                        self.show_result(
-                            format!("✗ Decryption failed:\n{}\n\nPress Enter to close...", e),
-                            true,
-                        );
+                        self.show_result(format!("✗ Restore failed:\n{}\n\nPress Enter", e), true)
                     }
                 }
             }
@@ -303,15 +275,11 @@ impl App {
                     }
                 };
 
-                if needs_decrypt && self.popup_input.is_empty() {
-                    self.show_result(
-                        "Password cannot be empty\n\nPress Enter to close".to_string(),
-                        true,
-                    );
-                    return Ok(());
-                }
-
                 let password = if needs_decrypt {
+                    if self.popup_input.is_empty() {
+                        self.show_result("Password cannot be empty".to_string(), true);
+                        return Ok(());
+                    }
                     Some(self.popup_input.as_str())
                 } else {
                     None
@@ -327,20 +295,14 @@ impl App {
                 ) {
                     Ok(_) => {
                         let msg = if needs_decrypt {
-                            format!(
-                                "✓ Restored: {}\n(Decrypted and restored)\n\nPress Enter to close...",
-                                backup_id
-                            )
+                            format!("✓ Restored: {}\n(Decrypted)\n\nPress Enter", backup_id)
                         } else {
-                            format!("✓ Restored: {}\n\nPress Enter to close", backup_id)
+                            format!("✓ Restored: {}\n\nPress Enter", backup_id)
                         };
                         self.show_result(msg, false);
                     }
                     Err(e) => {
-                        self.show_result(
-                            format!("✗ Restore failed:\n{}\n\nPress Enter to close...", e),
-                            true,
-                        );
+                        self.show_result(format!("✗ Restore failed:\n{}\n\nPress Enter", e), true)
                     }
                 }
             }
