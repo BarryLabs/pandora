@@ -104,11 +104,36 @@ pub fn decrypt_file(
     Ok(())
 }
 
+/// Read a password from the `PANDORA_PASSWORD` environment variable if it is set,
+/// otherwise prompt the user interactively.
+pub fn read_password(label: &str) -> Result<String> {
+    if let Ok(pass) = std::env::var("PANDORA_PASSWORD") {
+        if pass.is_empty() {
+            bail!("PANDORA_PASSWORD is set but empty...");
+        }
+        return Ok(pass);
+    }
+
+    rpassword::prompt_password(format!("{}: ", label))
+        .with_context(|| format!("Failed to read {}...", label.to_lowercase()))
+}
+
 pub fn get_password() -> Result<String> {
-    rpassword::prompt_password("Enter password: ").context("Failed to read password...")
+    let pass = read_password("Enter password")?;
+    if pass.trim().is_empty() {
+        bail!("Password cannot be empty...");
+    }
+    Ok(pass)
 }
 
 pub fn get_password_confirm() -> Result<String> {
+    if let Ok(pass) = std::env::var("PANDORA_PASSWORD") {
+        if pass.is_empty() {
+            bail!("PANDORA_PASSWORD is set but empty...");
+        }
+        return Ok(pass);
+    }
+
     let pass = rpassword::prompt_password("Enter encryption password: ")
         .context("Failed to read password...")?;
     let confirm = rpassword::prompt_password("Confirm password: ")

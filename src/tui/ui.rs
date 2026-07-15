@@ -9,7 +9,7 @@ use ratatui::{
 };
 
 impl App {
-    pub fn draw(&self, frame: &mut Frame) {
+    pub fn draw(&mut self, frame: &mut Frame) {
         let chunks = Layout::default()
             .direction(Direction::Vertical)
             .margin(2)
@@ -65,7 +65,7 @@ impl App {
         }
     }
 
-    fn draw_launchers(&self, frame: &mut Frame, area: Rect) {
+    fn draw_launchers(&mut self, frame: &mut Frame, area: Rect) {
         if self.launchers.is_empty() {
             let msg = Paragraph::new("No launchers with saves detected!\n\nMake sure you have:\n• Games installed in standard locations\n• Played at least once (save directories created)\n• Proper emulator configurations")
                 .style(Style::default().fg(theme::TEXT))
@@ -80,8 +80,7 @@ impl App {
             .map(|(_, name)| ListItem::new(name.as_str()))
             .collect();
 
-        let mut state = ratatui::widgets::ListState::default();
-        state.select(Some(self.selected_launcher));
+        self.launcher_state.select(Some(self.selected_launcher));
 
         let list = List::new(items)
             .block(
@@ -99,10 +98,10 @@ impl App {
             )
             .highlight_symbol("❀ ");
 
-        frame.render_stateful_widget(list, area, &mut state);
+        frame.render_stateful_widget(list, area, &mut self.launcher_state);
     }
 
-    fn draw_games(&self, frame: &mut Frame, area: Rect) {
+    fn draw_games(&mut self, frame: &mut Frame, area: Rect) {
         if self.games.is_empty() {
             let msg = Paragraph::new("No games found! ✨\nPress Esc or q to go back.")
                 .style(Style::default().fg(theme::TEXT))
@@ -116,8 +115,7 @@ impl App {
             .map(|g| ListItem::new(g.name.as_str()))
             .collect();
 
-        let mut state = ratatui::widgets::ListState::default();
-        state.select(Some(self.selected_game));
+        self.game_state.select(Some(self.selected_game));
 
         let title = format!(" {} Games ", self.launchers[self.selected_launcher].1);
         let list = List::new(items)
@@ -136,7 +134,7 @@ impl App {
             )
             .highlight_symbol("❀ ");
 
-        frame.render_stateful_widget(list, area, &mut state);
+        frame.render_stateful_widget(list, area, &mut self.game_state);
     }
 
     fn draw_actions(&self, frame: &mut Frame, area: Rect) {
@@ -146,7 +144,7 @@ impl App {
             &self.games[self.selected_game].name
         };
 
-        let actions = vec![
+        let actions = [
             ("💾", "Backup", "1"),
             ("📂", "Restore Latest", "2"),
             ("📋", "Browse Backups", "3"),
@@ -181,7 +179,7 @@ impl App {
         frame.render_widget(list, area);
     }
 
-    fn draw_popup(&self, frame: &mut Frame) {
+    fn draw_popup(&mut self, frame: &mut Frame) {
         let area = frame.area();
 
         match &self.popup_mode {
@@ -281,7 +279,7 @@ impl App {
                     .available_backups
                     .iter()
                     .enumerate()
-                    .map(|(i, (timestamp, is_encrypted))| {
+                    .map(|(i, entry)| {
                         let style = if i == self.selected_backup {
                             Style::default()
                                 .fg(theme::PINK)
@@ -289,14 +287,13 @@ impl App {
                         } else {
                             Style::default().fg(theme::TEXT)
                         };
-                        let icon = if *is_encrypted { "🔒" } else { "📄" };
-                        let text = format!(" {} {} ", icon, timestamp);
+                        let icon = if entry.encrypted { "🔒" } else { "📄" };
+                        let text = format!(" {} {} ", icon, entry.id);
                         ListItem::new(text).style(style)
                     })
                     .collect();
 
-                let mut state = ratatui::widgets::ListState::default();
-                state.select(Some(self.selected_backup));
+                self.backup_state.select(Some(self.selected_backup));
 
                 let list = List::new(items)
                     .block(
@@ -308,7 +305,7 @@ impl App {
                     )
                     .highlight_symbol("❀ ");
 
-                frame.render_stateful_widget(list, popup_area, &mut state);
+                frame.render_stateful_widget(list, popup_area, &mut self.backup_state);
             }
             PopupMode::Result { message, is_error } => {
                 let popup_area = centered_rect(60, 50, area);

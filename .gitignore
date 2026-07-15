@@ -1,11 +1,13 @@
-# Nix Stuff
-.cargo/
-.direnv/
-.result/
-.rustup/
+# Devenv Stuff
+.devenv*
+devenv.local.nix
+devenv.local.yaml
+.direnv
+.pre-commit-config.yaml
 # Rust Stuff
+.cargo/
+.result/
 debug/
 target/
-#Cargo.lock
 **/*.rs.bk
 *.pdb

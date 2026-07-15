@@ -13,31 +13,31 @@ impl App {
                     KeyCode::Enter => {
                         self.close_popup();
                         self.execute_action(action)?;
-                        return Ok(true);
+                        Ok(true)
                     }
                     KeyCode::Esc => {
                         self.close_popup();
-                        return Ok(true);
+                        Ok(true)
                     }
-                    _ => return Ok(true),
+                    _ => Ok(true),
                 }
             }
             PopupMode::ConfirmEncrypt => match key {
                 KeyCode::Char('y') => {
                     self.popup_input.clear();
                     self.popup_mode = PopupMode::Encrypt;
-                    return Ok(true);
+                    Ok(true)
                 }
                 KeyCode::Enter | KeyCode::Char('n') => {
                     self.close_popup();
                     self.execute_action(Action::Backup)?;
-                    return Ok(true);
+                    Ok(true)
                 }
                 KeyCode::Esc => {
                     self.close_popup();
-                    return Ok(true);
+                    Ok(true)
                 }
-                _ => return Ok(true),
+                _ => Ok(true),
             },
             PopupMode::Result { .. } => {
                 if key == KeyCode::Enter || key == KeyCode::Esc {
@@ -52,26 +52,21 @@ impl App {
                 }
                 match key {
                     KeyCode::Esc => self.close_popup(),
-                    KeyCode::Down | KeyCode::Char('j') => {
-                        if !self.available_backups.is_empty() {
-                            self.selected_backup =
-                                (self.selected_backup + 1) % self.available_backups.len();
-                        }
+                    KeyCode::Down | KeyCode::Char('j') if !self.available_backups.is_empty() => {
+                        self.selected_backup =
+                            (self.selected_backup + 1) % self.available_backups.len();
                     }
-                    KeyCode::Up | KeyCode::Char('k') => {
-                        if !self.available_backups.is_empty() {
-                            self.selected_backup = if self.selected_backup == 0 {
-                                self.available_backups.len() - 1
-                            } else {
-                                self.selected_backup - 1
-                            };
-                        }
+                    KeyCode::Up | KeyCode::Char('k') if !self.available_backups.is_empty() => {
+                        self.selected_backup = if self.selected_backup == 0 {
+                            self.available_backups.len() - 1
+                        } else {
+                            self.selected_backup - 1
+                        };
                     }
                     KeyCode::Enter => {
-                        let (backup_id, is_encrypted) =
-                            self.available_backups[self.selected_backup].clone();
-                        self.pending_backup = Some((backup_id, is_encrypted));
-                        if is_encrypted {
+                        let entry = self.available_backups[self.selected_backup].clone();
+                        self.pending_backup = Some((entry.id, entry.encrypted));
+                        if entry.encrypted {
                             self.popup_input.clear();
                             self.popup_mode = PopupMode::Decrypt;
                         } else {
@@ -157,8 +152,8 @@ impl App {
                 if self.available_backups.is_empty() {
                     self.show_result("No backups found...".to_string(), true);
                 } else {
-                    let (_, is_encrypted) = &self.available_backups[0];
-                    if *is_encrypted {
+                    let entry = &self.available_backups[0];
+                    if entry.encrypted {
                         self.popup_input.clear();
                         self.popup_mode = PopupMode::Decrypt;
                         self.current_action = Some(Action::RestoreLatest);
@@ -189,13 +184,17 @@ impl App {
     }
 
     fn execute_action(&mut self, action: Action) -> Result<()> {
-        if self.games.is_empty() {
+        let Some(game) = self.selected_game() else {
             self.show_result("No game selected...".to_string(), true);
             return Ok(());
-        }
+        };
 
-        let launcher = self.launchers[self.selected_launcher].0;
-        let game_name = self.games[self.selected_game].name.clone();
+        let Some(launcher) = self.selected_launcher() else {
+            self.show_result("No launcher selected...".to_string(), true);
+            return Ok(());
+        };
+
+        let game_name = game.name.clone();
 
         match action {
             Action::Backup => {
@@ -209,7 +208,15 @@ impl App {
                     (false, None)
                 };
 
-                match backup::backup(&self.config, launcher, &game_name, encrypt, false, password) {
+                match backup::backup(
+                    &self.config,
+                    launcher,
+                    &game_name,
+                    None,
+                    encrypt,
+                    false,
+                    password,
+                ) {
                     Ok(path) => {
                         let icon = if encrypt { "🔒" } else { "💾" };
                         let filename = path
@@ -232,8 +239,8 @@ impl App {
             Action::RestoreLatest => {
                 let (backup_id, needs_decrypt) = self
                     .available_backups
-                    .get(0)
-                    .map(|(id, enc)| (id.clone(), *enc))
+                    .first()
+                    .map(|entry| (entry.id.clone(), entry.encrypted))
                     .unwrap_or_default();
 
                 let password = if needs_decrypt {

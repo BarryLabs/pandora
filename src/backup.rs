@@ -1,17 +1,17 @@
 use crate::cli::Launcher;
 use crate::config::Config;
 use crate::crypto;
-use crate::launchers::{cemu, citra, citron, dolphin, pcsx2, shadps4, steam, torzu, yuzu};
-use crate::models::Game;
-use crate::utils::{clear_dir, sanitize, unzip_file, zip_dir_with_settings};
+use crate::utils::{
+    backup_single_file, clear_dir, sanitize, unzip_file, verify_checksum, write_checksum,
+    zip_dir_with_settings,
+};
 use anyhow::{Context, Result, bail};
 use chrono::Local;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
-use zip::write::FileOptions;
 
-fn get_backup_dir(config: &Config, launcher: Launcher, game: &str) -> Result<PathBuf> {
+pub fn get_backup_dir(config: &Config, launcher: Launcher, game: &str) -> Result<PathBuf> {
     let base = if let Some(ref backup_dir) = config.paths.backup_dir {
         backup_dir.clone()
     } else {
@@ -25,72 +25,54 @@ fn get_backup_dir(config: &Config, launcher: Launcher, game: &str) -> Result<Pat
     Ok(path)
 }
 
-pub fn find_games(config: &Config, launcher: Launcher) -> Result<Vec<Game>> {
-    match launcher {
-        Launcher::Cemu => cemu::find_cemu_games(Some(config)),
-        Launcher::Citra => citra::find_citra_games(Some(config)),
-        Launcher::Citron => citron::find_citron_games(Some(config)),
-        Launcher::Dolphin => dolphin::find_dolphin_games(Some(config)),
-        Launcher::Pcsx2 => pcsx2::find_pcsx2_games(Some(config)),
-        Launcher::Shadps4 => shadps4::find_shadps4_games(Some(config)),
-        Launcher::Steam => steam::find_steam_games(),
-        Launcher::Torzu => torzu::find_torzu_games(Some(config)),
-        Launcher::Yuzu => yuzu::find_yuzu_games(Some(config)),
-    }
-}
-
-fn backup_single_file(src: &Path, dst: &Path, compression_level: i64) -> Result<()> {
-    let file = fs::File::create(dst)?;
-    let mut zip = zip::ZipWriter::new(file);
-
-    let level = compression_level.clamp(0, 9);
-
-    let options: FileOptions<()> = if level == 0 {
-        FileOptions::default().compression_method(zip::CompressionMethod::Stored)
-    } else {
-        FileOptions::default()
-            .compression_method(zip::CompressionMethod::Deflated)
-            .compression_level(Some(level))
-    };
-
-    let name = src
-        .file_name()
-        .context("Invalid file name...")?
-        .to_string_lossy();
-    zip.start_file(name, options)?;
-    let mut f = fs::File::open(src)?;
-    std::io::copy(&mut f, &mut zip)?;
-    zip.finish()?;
-    Ok(())
-}
-
 pub fn backup(
     config: &Config,
     launcher: Launcher,
     game: &str,
+    output: Option<&Path>,
     encrypt: bool,
     keep_plaintext: bool,
     password: Option<&str>,
 ) -> Result<PathBuf> {
-    let games = find_games(config, launcher)?;
+    let games = launcher.find_games(Some(config))?;
     let target = games
         .into_iter()
         .find(|g| g.name.eq_ignore_ascii_case(game))
-        .with_context(|| format!("Game '{}' not found for {}", game, launcher))?;
+        .with_context(|| format!("Game '{}' not found for {}", game, launcher))?
+        .save_path;
 
-    let backup_dir = get_backup_dir(config, launcher, &target.name)?;
     let timestamp = Local::now().format("%Y%m%d_%H%M%S");
-    let zip_file = backup_dir.join(format!("{}.zip", timestamp));
+    let (backup_dir, zip_name) = match output {
+        Some(output) if output.is_dir() || output.extension().is_none() => {
+            fs::create_dir_all(output)?;
+            (output.to_path_buf(), format!("{}.zip", timestamp))
+        }
+        Some(output) => {
+            let dir = output.parent().context("Invalid output path...")?;
+            fs::create_dir_all(dir)?;
+            let name = output
+                .file_name()
+                .context("Invalid output path...")?
+                .to_string_lossy()
+                .to_string();
+            (dir.to_path_buf(), name)
+        }
+        None => (
+            get_backup_dir(config, launcher, game)?,
+            format!("{}.zip", timestamp),
+        ),
+    };
 
-    if target.save_path.is_file() {
-        backup_single_file(
-            &target.save_path,
-            &zip_file,
-            config.backup.compression_level,
-        )?;
+    let zip_file = backup_dir.join(zip_name);
+
+    if target.is_file() {
+        backup_single_file(&target, &zip_file, config.backup.compression_level)?;
     } else {
-        zip_dir_with_settings(&target.save_path, &zip_file, &config.backup)?;
+        zip_dir_with_settings(&target, &zip_file, &config.backup)?;
     }
+
+    // Write a sidecar checksum so restore can detect corruption.
+    let _checksum = write_checksum(&zip_file)?;
 
     if !encrypt {
         return Ok(zip_file);
@@ -103,6 +85,9 @@ pub fn backup(
     let enc_path = zip_file.with_extension("zip.enc");
 
     crypto::encrypt_file(&zip_file, &enc_path, &pass, &config.encryption)?;
+
+    // Preserve the checksum on the encrypted archive.
+    let _checksum = write_checksum(&enc_path)?;
 
     if !keep_plaintext {
         fs::remove_file(&zip_file)
@@ -117,16 +102,17 @@ pub fn restore(
     launcher: Launcher,
     game: &str,
     backup_id: Option<&str>,
-    force_decrypt: bool,
+    decrypt: bool,
     password: Option<&str>,
 ) -> Result<()> {
-    let games = find_games(config, launcher)?;
+    let games = launcher.find_games(Some(config))?;
     let target = games
         .into_iter()
         .find(|g| g.name.eq_ignore_ascii_case(game))
-        .with_context(|| format!("Game '{}' not found for {}", game, launcher))?;
+        .with_context(|| format!("Game '{}' not found for {}", game, launcher))?
+        .save_path;
 
-    let backup_dir = get_backup_dir(config, launcher, &target.name)?;
+    let backup_dir = get_backup_dir(config, launcher, game)?;
 
     let backup_file = match backup_id {
         Some(id) => {
@@ -137,7 +123,7 @@ pub fn restore(
             } else if plain.exists() {
                 plain
             } else {
-                bail!("Backup '{}' not found in {}", id, backup_dir.display())
+                bail!("Backup '{}' not found in {}...", id, backup_dir.display())
             }
         }
         None => fs::read_dir(&backup_dir)?
@@ -158,41 +144,45 @@ pub fn restore(
 
     let is_encrypted = backup_file.extension().map(|e| e == "enc").unwrap_or(false);
 
-    let (zip_path, _temp): (PathBuf, Option<tempfile::NamedTempFile>) =
-        if is_encrypted || force_decrypt {
-            let pass = match password {
-                Some(p) => p.to_string(),
-                None => crypto::get_password().context("Failed to get decryption password...")?,
-            };
-            let temp = tempfile::NamedTempFile::with_suffix(".zip")?;
-            let temp_path = temp.path().to_path_buf();
-            crypto::decrypt_file(&backup_file, &temp_path, &pass, &config.encryption)
-                .context("Decryption failed - wrong password or corrupted file...")?;
-            (temp_path, Some(temp))
-        } else {
-            (backup_file.clone(), None)
+    if !verify_checksum(&backup_file)? {
+        bail!(
+            "Backup checksum verification failed for {}. The archive may be corrupted...",
+            backup_file.display()
+        );
+    }
+
+    let lock_path = target.with_extension("pandora_restore_lock");
+    let _lock = Lockfile::new(&lock_path)
+        .with_context(|| format!("Could not create restore lock: {}...", lock_path.display()))?;
+
+    let (zip_path, _temp): (PathBuf, Option<tempfile::NamedTempFile>) = if is_encrypted || decrypt {
+        let pass = match password {
+            Some(p) => p.to_string(),
+            None => crypto::get_password().context("Failed to get decryption password...")?,
         };
+        let temp = tempfile::NamedTempFile::with_suffix(".zip")?;
+        let temp_path = temp.path().to_path_buf();
+        crypto::decrypt_file(&backup_file, &temp_path, &pass, &config.encryption)
+            .context("Decryption failed - wrong password or corrupted file...")?;
+        (temp_path, Some(temp))
+    } else {
+        (backup_file.clone(), None)
+    };
 
     let timestamp = Local::now().format("%Y%m%d_%H%M%S");
     let safety_path = backup_dir.join(format!("auto_pre_restore_{}.zip", timestamp));
 
-    if target.save_path.exists() {
-        if target.save_path.is_file() {
-            backup_single_file(
-                &target.save_path,
-                &safety_path,
-                config.backup.compression_level,
-            )?;
+    if target.exists() {
+        if target.is_file() {
+            backup_single_file(&target, &safety_path, config.backup.compression_level)?;
         } else {
-            zip_dir_with_settings(&target.save_path, &safety_path, &config.backup)?;
+            zip_dir_with_settings(&target, &safety_path, &config.backup)?;
         }
     }
 
-    let is_file_backup = target.save_path.extension().is_some()
-        || target.save_path.to_string_lossy().ends_with(".raw");
+    let is_file_backup = target.extension().is_some() || target.to_string_lossy().ends_with(".raw");
 
     let parent_dir = target
-        .save_path
         .parent()
         .context("Invalid save path: no parent directory...")?;
 
@@ -202,31 +192,60 @@ pub fn restore(
     }
 
     if is_file_backup {
-        if target.save_path.exists() {
-            fs::remove_file(&target.save_path)?;
+        if target.exists() {
+            fs::remove_file(&target)?;
         }
         unzip_file(&zip_path, parent_dir)?;
     } else {
-        if target.save_path.exists() {
-            clear_dir(&target.save_path)?;
+        if target.exists() {
+            clear_dir(&target)?;
         } else {
-            fs::create_dir_all(&target.save_path)?;
+            fs::create_dir_all(&target)?;
         }
-        unzip_file(&zip_path, &target.save_path)?;
+        unzip_file(&zip_path, &target)?;
     }
 
     Ok(())
 }
 
-pub fn list_backups(
-    config: &Config,
-    launcher: Launcher,
-    game: &str,
-) -> Result<Vec<(String, bool)>> {
+struct Lockfile {
+    path: PathBuf,
+}
+
+impl Lockfile {
+    fn new(path: &Path) -> Result<Self> {
+        if path.exists() {
+            bail!(
+                "Restore already in progress or a previous restore failed. Remove {} to continue...",
+                path.display()
+            );
+        }
+        fs::write(path, format!("{}", std::process::id()))?;
+        Ok(Self {
+            path: path.to_path_buf(),
+        })
+    }
+}
+
+impl Drop for Lockfile {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+#[derive(Clone)]
+pub struct BackupEntry {
+    pub id: String,
+    pub encrypted: bool,
+    pub created: String,
+    pub size: u64,
+}
+
+pub fn list_backups(config: &Config, launcher: Launcher, game: &str) -> Result<Vec<BackupEntry>> {
     let backup_dir = get_backup_dir(config, launcher, game)?;
     let mut backups = Vec::new();
 
-    let entries = match std::fs::read_dir(&backup_dir) {
+    let entries = match fs::read_dir(&backup_dir) {
         Ok(e) => e,
         Err(_) => return Ok(backups),
     };
@@ -238,38 +257,154 @@ pub fn list_backups(
             continue;
         }
 
-        if name.ends_with(".zip.enc") {
-            let id = name.trim_end_matches(".zip.enc").to_string();
-            backups.push((id, true));
+        let (id, encrypted) = if name.ends_with(".zip.enc") {
+            (name.trim_end_matches(".zip.enc").to_string(), true)
         } else if name.ends_with(".zip") {
-            let id = name.trim_end_matches(".zip").to_string();
-            backups.push((id, false));
-        }
+            (name.trim_end_matches(".zip").to_string(), false)
+        } else {
+            continue;
+        };
+
+        let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+        let created = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .map(fmt_modified_time)
+            .unwrap_or_default();
+
+        backups.push(BackupEntry {
+            id,
+            encrypted,
+            created,
+            size,
+        });
     }
 
-    backups.sort_by(|a, b| b.0.cmp(&a.0));
+    backups.sort_by(|a, b| b.id.cmp(&a.id));
     Ok(backups)
+}
+
+fn fmt_modified_time(time: std::time::SystemTime) -> String {
+    let dt = chrono::DateTime::<chrono::Local>::from(time);
+    dt.format("%Y-%m-%d %H:%M:%S").to_string()
+}
+
+fn resolve_backup_path(
+    backup_dir: &std::path::Path,
+    backup_id: &str,
+) -> Option<std::path::PathBuf> {
+    let enc = backup_dir.join(format!("{}.zip.enc", backup_id));
+    let plain = backup_dir.join(format!("{}.zip", backup_id));
+    if enc.exists() {
+        Some(enc)
+    } else if plain.exists() {
+        Some(plain)
+    } else {
+        None
+    }
+}
+
+pub fn describe_restore(
+    config: &Config,
+    launcher: Launcher,
+    game: &str,
+    backup_id: Option<&str>,
+) -> Result<(std::path::PathBuf, usize, bool, crate::Game)> {
+    let games = launcher.find_games(Some(config))?;
+    let target = games
+        .into_iter()
+        .find(|g| g.name.eq_ignore_ascii_case(game))
+        .with_context(|| format!("Game '{}' not found for {}", game, launcher))?;
+
+    let backup_dir = get_backup_dir(config, launcher, game)?;
+
+    let backup_file = match backup_id {
+        Some(id) => resolve_backup_path(&backup_dir, id)
+            .with_context(|| format!("Backup '{}' not found in {}...", id, backup_dir.display()))?,
+        None => fs::read_dir(&backup_dir)?
+            .filter_map(|e| e.ok())
+            .filter(|e| {
+                let name = e.file_name().to_string_lossy().to_string();
+                (name.ends_with(".zip") || name.ends_with(".zip.enc"))
+                    && !name.starts_with("auto_pre_restore")
+            })
+            .max_by_key(|e| {
+                e.metadata()
+                    .and_then(|m| m.modified())
+                    .unwrap_or(UNIX_EPOCH)
+            })
+            .map(|e| e.path())
+            .context("No backups found...")?,
+    };
+
+    let is_encrypted = backup_file.extension().map(|e| e == "enc").unwrap_or(false);
+
+    let file_count = count_zip_entries(&backup_file, is_encrypted, config)?;
+
+    Ok((backup_file, file_count, is_encrypted, target))
+}
+
+fn count_zip_entries(
+    backup_file: &std::path::Path,
+    is_encrypted: bool,
+    config: &Config,
+) -> Result<usize> {
+    let zip_path: std::path::PathBuf;
+    let _temp: Option<tempfile::NamedTempFile>;
+
+    if is_encrypted {
+        let pass = crate::crypto::get_password()?;
+        let temp = tempfile::NamedTempFile::with_suffix(".zip")?;
+        zip_path = temp.path().to_path_buf();
+        crate::crypto::decrypt_file(backup_file, &zip_path, &pass, &config.encryption)
+            .context("Decryption failed - wrong password or corrupted file...")?;
+        _temp = Some(temp);
+    } else {
+        zip_path = backup_file.to_path_buf();
+        _temp = None;
+    }
+
+    let file = fs::File::open(&zip_path)?;
+    let archive = zip::ZipArchive::new(file)?;
+    Ok(archive.len())
 }
 
 pub fn delete(config: &Config, launcher: Launcher, game_name: &str, backup_id: &str) -> Result<()> {
     let backup_dir = get_backup_dir(config, launcher, game_name)?;
 
-    let enc_path = backup_dir.join(format!("{}.zip.enc", backup_id));
-    let plain_path = backup_dir.join(format!("{}.zip", backup_id));
-
-    let backup_path = if enc_path.exists() {
-        enc_path
-    } else if plain_path.exists() {
-        plain_path
-    } else {
-        anyhow::bail!("Backup not found: {}...", backup_id);
+    let Some(backup_path) = resolve_backup_path(&backup_dir, backup_id) else {
+        bail!("Backup not found: {}...", backup_id);
     };
 
     if backup_path.is_dir() {
-        std::fs::remove_dir_all(&backup_path)?;
+        fs::remove_dir_all(&backup_path)?;
     } else {
-        std::fs::remove_file(&backup_path)?;
+        fs::remove_file(&backup_path)?;
     }
 
     Ok(())
+}
+
+pub fn prune(
+    config: &Config,
+    launcher: Launcher,
+    game: &str,
+    retention_count: usize,
+    dry_run: bool,
+) -> Result<Vec<String>> {
+    let backups = list_backups(config, launcher, game)?;
+
+    if backups.len() <= retention_count {
+        return Ok(Vec::new());
+    }
+
+    let mut removed = Vec::new();
+    for entry in &backups[retention_count..] {
+        removed.push(entry.id.clone());
+        if !dry_run {
+            delete(config, launcher, game, &entry.id)?;
+        }
+    }
+
+    Ok(removed)
 }

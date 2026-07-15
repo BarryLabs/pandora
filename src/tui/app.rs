@@ -1,21 +1,37 @@
+use crate::backup;
+use crate::backup::BackupEntry;
 use crate::cli::Launcher;
 use crate::config::Config;
-use crate::{backup, launchers};
 use anyhow::Result;
 use crossterm::event::{self, Event, KeyCode};
+use ratatui::widgets::ListState;
 use ratatui::{Terminal, backend::CrosstermBackend};
 use std::io;
 use std::time::Duration;
 
 use super::state::{Action, MessageType, PopupMode, Screen};
 
+const LAUNCHER_CANDIDATES: &[(Launcher, &str)] = &[
+    (Launcher::Cemu, "🎮 Cemu"),
+    (Launcher::Citra, "👻 Citra"),
+    (Launcher::Citron, "🎮 Citron"),
+    (Launcher::Dolphin, "🐬 Dolphin"),
+    (Launcher::Pcsx2, "🎮 PCSX2"),
+    (Launcher::Shadps4, "🎮 ShadPS4"),
+    (Launcher::Steam, "🚂 Steam"),
+    (Launcher::Torzu, "🎮 Torzu"),
+    (Launcher::Yuzu, "🎮 Yuzu"),
+];
+
 pub struct App {
     pub(crate) config: Config,
     pub(crate) screen: Screen,
     pub(crate) launchers: Vec<(Launcher, String)>,
     pub(crate) selected_launcher: usize,
-    pub(crate) games: Vec<crate::models::Game>,
+    pub(crate) launcher_state: ListState,
+    pub(crate) games: Vec<crate::Game>,
     pub(crate) selected_game: usize,
+    pub(crate) game_state: ListState,
     pub(crate) message: Option<String>,
     pub(crate) message_type: MessageType,
     pub(crate) show_popup: bool,
@@ -23,59 +39,23 @@ pub struct App {
     pub(crate) popup_mode: PopupMode,
     pub(crate) current_action: Option<Action>,
     pub(crate) selected_action: usize,
-    pub(crate) available_backups: Vec<(String, bool)>,
+    pub(crate) available_backups: Vec<BackupEntry>,
     pub(crate) selected_backup: usize,
+    pub(crate) backup_state: ListState,
     pub(crate) pending_backup: Option<(String, bool)>,
 }
 
 impl App {
     pub fn new() -> Result<Self> {
         let config = Config::load()?;
-        let candidates = vec![
-            (Launcher::Cemu, "🎮 Cemu".to_string()),
-            (Launcher::Citra, "👻 Citra".to_string()),
-            (Launcher::Citron, "🎮 Citron".to_string()),
-            (Launcher::Dolphin, "🐬 Dolphin".to_string()),
-            (Launcher::Pcsx2, "🎮 PCSX2".to_string()),
-            (Launcher::Shadps4, "🎮 ShadPS4".to_string()),
-            (Launcher::Steam, "🚂 Steam".to_string()),
-            (Launcher::Torzu, "🎮 Torzu".to_string()),
-            (Launcher::Yuzu, "🎮 Yuzu".to_string()),
-        ];
 
         let mut launchers = Vec::new();
-        for (launcher, name) in candidates {
-            let has_games = match launcher {
-                Launcher::Cemu => launchers::cemu::find_cemu_games(Some(&config))
-                    .map(|g| !g.is_empty())
-                    .unwrap_or(false),
-                Launcher::Citra => launchers::citra::find_citra_games(Some(&config))
-                    .map(|g| !g.is_empty())
-                    .unwrap_or(false),
-                Launcher::Citron => launchers::citron::find_citron_games(Some(&config))
-                    .map(|g| !g.is_empty())
-                    .unwrap_or(false),
-                Launcher::Dolphin => launchers::dolphin::find_dolphin_games(Some(&config))
-                    .map(|g| !g.is_empty())
-                    .unwrap_or(false),
-                Launcher::Pcsx2 => launchers::pcsx2::find_pcsx2_games(Some(&config))
-                    .map(|g| !g.is_empty())
-                    .unwrap_or(false),
-                Launcher::Shadps4 => launchers::shadps4::find_shadps4_games(Some(&config))
-                    .map(|g| !g.is_empty())
-                    .unwrap_or(false),
-                Launcher::Steam => launchers::steam::find_steam_games()
-                    .map(|g| !g.is_empty())
-                    .unwrap_or(false),
-                Launcher::Torzu => launchers::torzu::find_torzu_games(Some(&config))
-                    .map(|g| !g.is_empty())
-                    .unwrap_or(false),
-                Launcher::Yuzu => launchers::yuzu::find_yuzu_games(Some(&config))
-                    .map(|g| !g.is_empty())
-                    .unwrap_or(false),
-            };
-
-            if has_games {
+        for &(launcher, name) in LAUNCHER_CANDIDATES {
+            if launcher
+                .find_games(Some(&config))
+                .map(|g| !g.is_empty())
+                .unwrap_or(false)
+            {
                 launchers.push((launcher, name.to_string()));
             }
         }
@@ -97,8 +77,10 @@ impl App {
             screen: Screen::Launchers,
             launchers,
             selected_launcher: 0,
+            launcher_state: ListState::default(),
             games: vec![],
             selected_game: 0,
+            game_state: ListState::default(),
             message,
             message_type,
             show_popup: false,
@@ -108,6 +90,7 @@ impl App {
             selected_action: 0,
             available_backups: vec![],
             selected_backup: 0,
+            backup_state: ListState::default(),
             pending_backup: None,
         })
     }
@@ -138,9 +121,8 @@ impl App {
                             if key.code == KeyCode::Esc {
                                 if self.screen == Screen::Launchers {
                                     return Ok(());
-                                } else {
-                                    self.go_back();
                                 }
+                                self.go_back();
                             }
                         }
                     }
@@ -151,36 +133,23 @@ impl App {
         }
     }
 
+    pub(crate) fn selected_launcher(&self) -> Option<Launcher> {
+        self.launchers.get(self.selected_launcher).map(|l| l.0)
+    }
+
+    pub(crate) fn selected_game(&self) -> Option<&crate::Game> {
+        self.games.get(self.selected_game)
+    }
+
     pub(crate) fn load_games(&mut self) -> Result<()> {
-        let launcher = self.launchers[self.selected_launcher].0;
-        self.games = match launcher {
-            Launcher::Cemu => {
-                launchers::cemu::find_cemu_games(Some(&self.config)).unwrap_or_default()
-            }
-            Launcher::Citra => {
-                launchers::citra::find_citra_games(Some(&self.config)).unwrap_or_default()
-            }
-            Launcher::Citron => {
-                launchers::citron::find_citron_games(Some(&self.config)).unwrap_or_default()
-            }
-            Launcher::Dolphin => {
-                launchers::dolphin::find_dolphin_games(Some(&self.config)).unwrap_or_default()
-            }
-            Launcher::Pcsx2 => {
-                launchers::pcsx2::find_pcsx2_games(Some(&self.config)).unwrap_or_default()
-            }
-            Launcher::Shadps4 => {
-                launchers::shadps4::find_shadps4_games(Some(&self.config)).unwrap_or_default()
-            }
-            Launcher::Steam => launchers::steam::find_steam_games().unwrap_or_default(),
-            Launcher::Torzu => {
-                launchers::torzu::find_torzu_games(Some(&self.config)).unwrap_or_default()
-            }
-            Launcher::Yuzu => {
-                launchers::yuzu::find_yuzu_games(Some(&self.config)).unwrap_or_default()
-            }
+        let Some(launcher) = self.selected_launcher() else {
+            return Ok(());
         };
+
+        self.games = launcher.find_games(Some(&self.config)).unwrap_or_default();
         self.selected_game = 0;
+        self.game_state = ListState::default();
+        self.game_state.select(Some(0));
 
         if self.games.is_empty() {
             self.set_message(
@@ -192,12 +161,17 @@ impl App {
     }
 
     pub(crate) fn load_available_backups(&mut self) -> Result<()> {
-        if self.games.is_empty() {
+        let Some(game) = self.selected_game() else {
             return Ok(());
-        }
-        let launcher = self.launchers[self.selected_launcher].0;
-        let game_name = &self.games[self.selected_game].name;
-        self.available_backups = backup::list_backups(&self.config, launcher, game_name)?;
+        };
+        let Some(launcher) = self.selected_launcher() else {
+            return Ok(());
+        };
+
+        self.available_backups = backup::list_backups(&self.config, launcher, &game.name)?;
+        self.selected_backup = 0;
+        self.backup_state = ListState::default();
+        self.backup_state.select(Some(0));
         Ok(())
     }
 
@@ -223,6 +197,7 @@ impl App {
             Screen::Games => {
                 self.screen = Screen::Launchers;
                 self.games.clear();
+                self.game_state = ListState::default();
             }
             Screen::Actions => self.screen = Screen::Games,
             _ => {}
@@ -232,7 +207,7 @@ impl App {
 
     pub(crate) fn next(&mut self) {
         match self.screen {
-            Screen::Launchers => {
+            Screen::Launchers if !self.launchers.is_empty() => {
                 self.selected_launcher = (self.selected_launcher + 1) % self.launchers.len();
             }
             Screen::Games if !self.games.is_empty() => {
@@ -244,7 +219,7 @@ impl App {
 
     pub(crate) fn previous(&mut self) {
         match self.screen {
-            Screen::Launchers => {
+            Screen::Launchers if !self.launchers.is_empty() => {
                 self.selected_launcher = if self.selected_launcher == 0 {
                     self.launchers.len() - 1
                 } else {
@@ -271,10 +246,8 @@ impl App {
                     self.message = None;
                 }
             }
-            Screen::Games => {
-                if !self.games.is_empty() {
-                    self.screen = Screen::Actions;
-                }
+            Screen::Games if !self.games.is_empty() => {
+                self.screen = Screen::Actions;
             }
             _ => {}
         }

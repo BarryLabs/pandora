@@ -1,17 +1,24 @@
+use crate::titledb::TitleDb;
 use anyhow::{Context, Result};
-use dirs::home_dir;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Config {
+    #[serde(default)]
     pub paths: EmulatorPaths,
+    #[serde(default)]
     pub backup: BackupSettings,
+    #[serde(default)]
     pub encryption: EncryptionSettings,
+    #[serde(default)]
     pub ui: UiSettings,
+    #[serde(skip)]
+    pub title_db: Option<TitleDb>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct EmulatorPaths {
     pub cemu: Option<PathBuf>,
     pub citra: Option<PathBuf>,
@@ -48,6 +55,7 @@ impl Default for EmulatorPaths {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct BackupSettings {
     pub default_encrypt: bool,
     pub keep_plaintext: bool,
@@ -55,6 +63,8 @@ pub struct BackupSettings {
     pub retention_count: Option<usize>,
     pub exclude_patterns: Vec<String>,
     pub pre_restore_backup: bool,
+    #[serde(default)]
+    pub steam_mode: SteamMode,
 }
 
 impl Default for BackupSettings {
@@ -66,11 +76,13 @@ impl Default for BackupSettings {
             retention_count: None,
             exclude_patterns: Vec::new(),
             pre_restore_backup: true,
+            steam_mode: SteamMode::default(),
         }
     }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct EncryptionSettings {
     pub argon_memory: u32,
     pub argon_iterations: u32,
@@ -85,18 +97,39 @@ impl Default for EncryptionSettings {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Default)]
+#[serde(default)]
 pub struct UiSettings {
     pub assume: bool,
 }
 
-impl Default for UiSettings {
-    fn default() -> Self {
-        Self { assume: false }
-    }
+/// Controls how Steam is handled.
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum SteamMode {
+    /// Back up game installation directories.
+    #[default]
+    Installs,
+    /// Back up actual save data under userdata/ and Proton prefixes.
+    Saves,
 }
 
 impl Config {
+    /// Resolve the active configuration file path.
+    ///
+    /// honors the `PANDORA_CONFIG` environment variable, then falls back to the
+    /// platform-specific config directory (`<config_dir>/pandora/config.toml`).
+    pub fn path() -> Result<PathBuf> {
+        if let Ok(config_path) = std::env::var("PANDORA_CONFIG") {
+            return Ok(PathBuf::from(config_path));
+        }
+
+        let config_dir = dirs::config_dir()
+            .context("Could not find config directory...")?
+            .join("pandora");
+
+        Ok(config_dir.join("config.toml"))
+    }
+
     pub fn load() -> Result<Self> {
         if let Ok(config_path) = std::env::var("PANDORA_CONFIG") {
             return Self::from_file(&config_path).with_context(|| {
@@ -120,34 +153,47 @@ impl Config {
         }
     }
 
-    fn from_file(path: impl AsRef<std::path::Path>) -> Result<Self> {
+    /// Load a configuration from a TOML file.
+    pub fn from_file(path: impl AsRef<std::path::Path>) -> Result<Self> {
         let content = std::fs::read_to_string(path.as_ref()).with_context(|| {
             format!("Failed to read config file: {}...", path.as_ref().display())
         })?;
 
-        let config: Config = toml::from_str(&content).with_context(|| {
+        let mut config: Config = toml::from_str(&content).with_context(|| {
             format!(
                 "Failed to parse config file: {}...",
                 path.as_ref().display()
             )
         })?;
 
+        config.load_title_db()?;
         Ok(config)
+    }
+
+    fn load_title_db(&mut self) -> Result<()> {
+        let path = Self::path()?
+            .parent()
+            .context("Invalid config path...")?
+            .join("titles.toml");
+        self.title_db = Some(crate::titledb::load(&path)?);
+        Ok(())
     }
 
     pub fn save_example(path: impl AsRef<std::path::Path>) -> Result<()> {
         let path = path.as_ref();
-        let home = home_dir().unwrap_or_else(|| PathBuf::from("~"));
+        let home = dirs::home_dir().context("Could not determine home directory...")?;
 
         let example = Config {
             paths: EmulatorPaths {
-                steam: Some(home.join(".local/share/steam")),
+                steam: Some(home.join(".local/share/Steam")),
                 ..Default::default()
             },
             ..Default::default()
         };
 
-        std::fs::create_dir_all(path.parent().unwrap())?;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
         std::fs::write(path, toml::to_string_pretty(&example)?)?;
         Ok(())
     }

@@ -1,6 +1,6 @@
 [package]
 name = "pandora"
-version = "0.5.0"
+version = "0.5.2"
 authors = ["Chandler Barry <chandler@barrylabs.cc>"]
 edition = "2024"
 description = "Gaming Portability Tool"
@@ -13,11 +13,14 @@ chrono = "0.4.43"
 clap = { version = "4.5.57", features = ["derive"] }
 crossterm = "0.29.0"
 dirs = "6.0.0"
+hex = "0.4.3"
 rand = "0.10.0"
 ratatui = "0.30.0"
-rayon = "1.11.0"
+# rayon = "1.11.0"
 rpassword = "7.4.0"
 serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.150"
+sha2 = "0.11.0"
 steamlocate = "2.0.1"
 tempfile = "3.25.0"
 toml = "1.0.6"

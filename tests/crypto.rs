@@ -1,5 +1,5 @@
 use pandora::config::EncryptionSettings;
-use pandora::crypto::{decrypt_file, encrypt_file};
+use pandora::crypto::{decrypt_file, encrypt_file, read_password};
 use std::fs;
 use tempfile::tempdir;
 
@@ -58,5 +58,22 @@ fn wrong_password_fails_gracefully() {
     assert!(
         !output.exists(),
         "Should not create output file on failure..."
+    );
+}
+
+#[test]
+fn read_password_uses_env_var_when_set() {
+    unsafe { std::env::set_var("PANDORA_PASSWORD", "from_env") };
+    let pass = read_password("Enter password").unwrap();
+    assert_eq!(pass, "from_env");
+}
+
+#[test]
+fn read_password_errors_when_env_var_is_empty() {
+    unsafe { std::env::set_var("PANDORA_PASSWORD", "") };
+    let result = read_password("Enter password");
+    assert!(
+        result.is_err(),
+        "Should fail when PANDORA_PASSWORD is empty..."
     );
 }

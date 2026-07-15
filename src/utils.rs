@@ -1,6 +1,9 @@
+use crate::config::BackupSettings;
 use anyhow::{Context, Result};
+use sha2::{Digest, Sha256};
 use std::fs;
-use std::path::Path;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 use zip::write::FileOptions;
 
@@ -17,14 +20,13 @@ fn should_exclude(path: &Path, patterns: &[String]) -> bool {
 
     patterns.iter().any(|pattern| {
         if pattern.contains('*') || pattern.contains('?') {
-            if pattern.starts_with('*') && pattern.ends_with('*') {
-                path_str.contains(&pattern[1..pattern.len() - 1])
-            } else if pattern.starts_with('*') {
-                path_str.ends_with(&pattern[1..])
-            } else if pattern.ends_with('*') {
-                path_str.starts_with(&pattern[..pattern.len() - 1])
-            } else {
-                path_str.contains(pattern)
+            match (pattern.strip_prefix('*'), pattern.strip_suffix('*')) {
+                (Some(_), Some(_)) if pattern.len() > 2 => {
+                    path_str.contains(&pattern[1..pattern.len() - 1])
+                }
+                (Some(suffix), _) => path_str.ends_with(suffix),
+                (_, Some(prefix)) => path_str.starts_with(prefix),
+                _ => path_str.contains(pattern),
             }
         } else {
             path_str.contains(pattern)
@@ -43,7 +45,7 @@ pub fn zip_dir(
 
     let level = compression_level.clamp(0, 9);
 
-    // Fix: Level 0 (no compression) requires Stored method
+    // Level 0 means "store" (no compression); other levels use Deflate.
     let options: FileOptions<()> = if level == 0 {
         FileOptions::default().compression_method(zip::CompressionMethod::Stored)
     } else {
@@ -67,7 +69,7 @@ pub fn zip_dir(
             zip.start_file(name, options)?;
             let mut f = fs::File::open(path)?;
             std::io::copy(&mut f, &mut zip)?;
-        } else if !relative.as_os_str().is_empty() {
+        } else if !name.is_empty() {
             zip.add_directory(name, options)?;
         }
     }
@@ -75,17 +77,35 @@ pub fn zip_dir(
     Ok(())
 }
 
-pub fn zip_dir_with_settings(
-    src: &Path,
-    dst: &Path,
-    settings: &crate::config::BackupSettings,
-) -> Result<()> {
+pub fn zip_dir_with_settings(src: &Path, dst: &Path, settings: &BackupSettings) -> Result<()> {
     zip_dir(
         src,
         dst,
         settings.compression_level,
         &settings.exclude_patterns,
     )
+}
+
+pub fn backup_single_file(src: &Path, dst: &Path, compression_level: i64) -> Result<()> {
+    let file = fs::File::create(dst)?;
+    let mut zip = zip::ZipWriter::new(file);
+
+    let level = compression_level.clamp(0, 9);
+
+    let options: FileOptions<()> = if level == 0 {
+        FileOptions::default().compression_method(zip::CompressionMethod::Stored)
+    } else {
+        FileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated)
+            .compression_level(Some(level))
+    };
+
+    let name = src.file_name().context("Invalid file name...")?;
+    zip.start_file(name.to_string_lossy(), options)?;
+    let mut f = fs::File::open(src)?;
+    std::io::copy(&mut f, &mut zip)?;
+    zip.finish()?;
+    Ok(())
 }
 
 pub fn unzip_file(src: &Path, dst: &Path) -> Result<()> {
@@ -129,4 +149,59 @@ pub fn clear_dir(dir: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Compute the SHA-256 checksum of a file.
+pub fn sha256_file(path: &Path) -> Result<String> {
+    let mut file = fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 8192];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(hex::encode(hasher.finalize()))
+}
+
+/// Write a sidecar `.sha256` checksum file next to an archive.
+pub fn write_checksum(archive: &Path) -> Result<PathBuf> {
+    let hash = sha256_file(archive)?;
+
+    // archive.zip -> archive.zip.sha256
+    let mut sidecar_name = archive.file_name().unwrap_or_default().to_os_string();
+    sidecar_name.push(".sha256");
+    let sidecar = archive.with_file_name(sidecar_name);
+
+    let mut file = fs::File::create(&sidecar)?;
+    writeln!(
+        file,
+        "{}  {}",
+        hash,
+        archive.file_name().unwrap_or_default().to_string_lossy()
+    )?;
+    Ok(sidecar)
+}
+
+/// Read and verify a sidecar checksum for an archive.
+pub fn verify_checksum(archive: &Path) -> Result<bool> {
+    let mut sidecar_name = archive.file_name().unwrap_or_default().to_os_string();
+    sidecar_name.push(".sha256");
+    let sidecar = archive.with_file_name(sidecar_name);
+
+    if !sidecar.exists() {
+        // No checksum available: treat as unverified but not a failure.
+        return Ok(true);
+    }
+
+    let content = fs::read_to_string(&sidecar)?;
+    let expected = content
+        .split_whitespace()
+        .next()
+        .context("Invalid checksum file format...")?;
+
+    let actual = sha256_file(archive)?;
+    Ok(expected == actual)
 }

@@ -1,21 +1,19 @@
-pub mod config;
-pub mod models;
+//! Pandora — make your gamesaves portable.
 
-pub mod cli;
-pub mod tui;
+use std::path::PathBuf;
 
 pub mod backup;
+pub mod cli;
+pub mod config;
 pub mod crypto;
+pub mod launchers;
+pub mod titledb;
+pub mod tui;
 pub mod utils;
 
-pub mod launchers {
-    pub mod cemu;
-    pub mod citra;
-    pub mod citron;
-    pub mod dolphin;
-    pub mod pcsx2;
-    pub mod shadps4;
-    pub mod steam;
-    pub mod torzu;
-    pub mod yuzu;
+/// A discovered game/save target.
+#[derive(Clone)]
+pub struct Game {
+    pub name: String,
+    pub save_path: PathBuf,
 }
