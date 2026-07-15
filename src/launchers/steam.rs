@@ -56,9 +56,9 @@ impl Emulator for Steam {
         path.join("steamapps").exists()
     }
 
-    fn find_games(base: &Path) -> Result<Vec<Game>> {
-        let config = Config::load().unwrap_or_default();
-        if config.backup.steam_mode == SteamMode::Saves {
+    fn find_games(base: &Path, config: Option<&Config>) -> Result<Vec<Game>> {
+        let steam_mode = config.map(|c| c.backup.steam_mode).unwrap_or_default();
+        if steam_mode == SteamMode::Saves {
             find_steam_save_folders(base)
         } else {
             discover_all_libraries_from(base)
@@ -66,11 +66,11 @@ impl Emulator for Steam {
     }
 }
 
-fn is_steam_library(path: &Path) -> bool {
+pub fn is_steam_library(path: &Path) -> bool {
     path.join("steamapps/common").is_dir()
 }
 
-fn normalize_library(path: PathBuf) -> Option<PathBuf> {
+pub fn normalize_library(path: PathBuf) -> Option<PathBuf> {
     if is_steam_library(&path) {
         Some(std::fs::canonicalize(&path).unwrap_or(path))
     } else if path.file_name() == Some("steamapps".as_ref()) {
@@ -78,6 +78,29 @@ fn normalize_library(path: PathBuf) -> Option<PathBuf> {
     } else {
         None
     }
+}
+
+/// Read additional Steam library folders from `steamapps/libraryfolders.vdf`.
+/// This is the canonical registry on modern Steam installs and avoids costly
+/// deep filesystem scans.
+fn library_folders_from_vdf(base: &Path) -> Vec<PathBuf> {
+    let path = base.join("steamapps/libraryfolders.vdf");
+    let content = match std::fs::read_to_string(&path) {
+        Ok(c) => c,
+        Err(_) => return Vec::new(),
+    };
+
+    let mut folders = Vec::new();
+    for line in content.lines() {
+        let mut tokens = line.split('"').map(str::trim).filter(|s| !s.is_empty());
+        if let Some(key) = tokens.next()
+            && key.eq_ignore_ascii_case("path")
+            && let Some(value) = tokens.next()
+        {
+            folders.push(PathBuf::from(value.replace("\\\\", "\\")));
+        }
+    }
+    folders
 }
 
 fn discover_all_libraries_from(base: &Path) -> Result<Vec<Game>> {
@@ -98,18 +121,18 @@ fn discover_all_libraries_from(base: &Path) -> Result<Vec<Game>> {
         add_library(PathBuf::from(path_str));
     }
 
+    for lib in library_folders_from_vdf(base) {
+        add_library(lib);
+    }
+
     #[cfg(target_os = "linux")]
     {
-        let home = dirs::home_dir().unwrap_or_default();
-
         let search_roots = [
-            home.as_path(),
             Path::new("/mnt"),
             Path::new("/media"),
+            Path::new("/run/media"),
             Path::new("/opt"),
-            Path::new("/var"),
             Path::new("/persist"),
-            Path::new("/home"),
         ];
 
         for root in search_roots {
@@ -208,7 +231,7 @@ fn discover_all_libraries_from(base: &Path) -> Result<Vec<Game>> {
     find_common_directories(&libraries)
 }
 
-fn find_common_directories(libraries: &[PathBuf]) -> Result<Vec<Game>> {
+pub fn find_common_directories(libraries: &[PathBuf]) -> Result<Vec<Game>> {
     let common_dirs: Vec<PathBuf> = libraries
         .iter()
         .map(|lib| lib.join("steamapps/common"))
@@ -276,7 +299,7 @@ fn find_common_directories(libraries: &[PathBuf]) -> Result<Vec<Game>> {
     Ok(games)
 }
 
-fn find_steam_save_folders(base: &Path) -> Result<Vec<Game>> {
+pub fn find_steam_save_folders(base: &Path) -> Result<Vec<Game>> {
     let mut games = Vec::new();
     let mut seen = HashSet::new();
 
@@ -351,51 +374,4 @@ fn find_steam_save_folders(base: &Path) -> Result<Vec<Game>> {
 
     games.sort_by_key(|g| g.name.to_lowercase());
     Ok(games)
-}
-
-/// Public entry point used by `list_steam`.
-pub fn list_steam(config: Option<&crate::config::Config>) -> Result<()> {
-    use crate::launchers;
-    let games = launchers::find_games::<Steam>(config)?;
-
-    if games.is_empty() {
-        println!("No Steam data found...");
-        let scanned: Vec<PathBuf> =
-            if let Some(base) = launchers::get_save_location::<Steam>(config) {
-                if config
-                    .map(|c| c.backup.steam_mode == SteamMode::Saves)
-                    .unwrap_or(false)
-                {
-                    vec![base.join("userdata"), base.join("steamapps/compatdata")]
-                        .into_iter()
-                        .filter(|p| p.is_dir())
-                        .collect()
-                } else {
-                    let libs: Vec<PathBuf> = discover_all_libraries_from(&base)
-                        .map(|g| g.into_iter().map(|game| game.save_path).collect())
-                        .unwrap_or_default();
-                    libs.into_iter()
-                        .map(|p| p.join("steamapps/common"))
-                        .filter(|p| p.is_dir())
-                        .collect()
-                }
-            } else {
-                Vec::new()
-            };
-
-        if scanned.is_empty() {
-            println!("No Steam libraries discovered. Try setting STEAM_PATH...");
-        } else {
-            println!("Scanned directories:");
-            for dir in scanned {
-                println!("  - {}", dir.display());
-            }
-        }
-    } else {
-        println!("Found {} games:", games.len());
-        for game in games {
-            println!("  {} -> {}", game.name, game.save_path.display());
-        }
-    }
-    Ok(())
 }

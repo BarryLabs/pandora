@@ -1,5 +1,5 @@
 use crate::Game;
-use crate::config::EmulatorPaths;
+use crate::config::{Config, EmulatorPaths};
 use crate::launchers::Emulator;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
@@ -49,7 +49,7 @@ impl Emulator for Pcsx2 {
         path.join("memcards").exists()
     }
 
-    fn find_games(base: &Path) -> Result<Vec<Game>> {
+    fn find_games(base: &Path, _config: Option<&Config>) -> Result<Vec<Game>> {
         let mut games = Vec::new();
 
         let memcards = base.join("memcards");

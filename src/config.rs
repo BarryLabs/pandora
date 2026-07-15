@@ -1,8 +1,11 @@
+//! Configuration loading and emulator path resolution.
+
 use crate::titledb::TitleDb;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+/// Top-level application configuration.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Config {
     #[serde(default)]
@@ -17,17 +20,28 @@ pub struct Config {
     pub title_db: Option<TitleDb>,
 }
 
+/// Emulator and backup directory overrides.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EmulatorPaths {
+    pub azahar: Option<PathBuf>,
     pub cemu: Option<PathBuf>,
     pub citra: Option<PathBuf>,
     pub citron: Option<PathBuf>,
     pub dolphin: Option<PathBuf>,
+    pub duckstation: Option<PathBuf>,
+    pub flycast: Option<PathBuf>,
+    pub melonds: Option<PathBuf>,
+    pub mgba: Option<PathBuf>,
+    pub mupen64plus: Option<PathBuf>,
     pub pcsx2: Option<PathBuf>,
+    pub ppsspp: Option<PathBuf>,
+    pub rpcs3: Option<PathBuf>,
     pub shadps4: Option<PathBuf>,
     pub steam: Option<PathBuf>,
     pub torzu: Option<PathBuf>,
+    pub xemu: Option<PathBuf>,
+    pub xenia: Option<PathBuf>,
     pub yuzu: Option<PathBuf>,
 
     pub backup_dir: Option<PathBuf>,
@@ -36,14 +50,24 @@ pub struct EmulatorPaths {
 impl Default for EmulatorPaths {
     fn default() -> Self {
         Self {
+            azahar: None,
             cemu: None,
             citra: None,
             citron: None,
             dolphin: None,
+            duckstation: None,
+            flycast: None,
+            melonds: None,
+            mgba: None,
+            mupen64plus: None,
             pcsx2: None,
+            ppsspp: None,
+            rpcs3: None,
             shadps4: None,
             steam: None,
             torzu: None,
+            xemu: None,
+            xenia: None,
             yuzu: None,
             backup_dir: Some(
                 dirs::data_local_dir()
@@ -54,6 +78,7 @@ impl Default for EmulatorPaths {
     }
 }
 
+/// Backup behavior settings.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BackupSettings {
@@ -76,11 +101,12 @@ impl Default for BackupSettings {
             retention_count: None,
             exclude_patterns: Vec::new(),
             pre_restore_backup: true,
-            steam_mode: SteamMode::default(),
+            steam_mode: SteamMode::Saves,
         }
     }
 }
 
+/// Encryption parameters for password-protected backups.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EncryptionSettings {
@@ -97,6 +123,7 @@ impl Default for EncryptionSettings {
     }
 }
 
+/// UI behavior settings.
 #[derive(Debug, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct UiSettings {
@@ -105,18 +132,21 @@ pub struct UiSettings {
 
 /// Controls how Steam is handled.
 #[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
 pub enum SteamMode {
-    /// Back up game installation directories.
-    #[default]
-    Installs,
     /// Back up actual save data under userdata/ and Proton prefixes.
+    #[default]
+    #[serde(alias = "Saves")]
     Saves,
+    /// Back up game installation directories.
+    #[serde(alias = "Installs")]
+    Installs,
 }
 
 impl Config {
     /// Resolve the active configuration file path.
     ///
-    /// honors the `PANDORA_CONFIG` environment variable, then falls back to the
+    /// Honors the `PANDORA_CONFIG` environment variable, then falls back to the
     /// platform-specific config directory (`<config_dir>/pandora/config.toml`).
     pub fn path() -> Result<PathBuf> {
         if let Ok(config_path) = std::env::var("PANDORA_CONFIG") {
@@ -130,6 +160,7 @@ impl Config {
         Ok(config_dir.join("config.toml"))
     }
 
+    /// Load the configuration from the standard location or `PANDORA_CONFIG`.
     pub fn load() -> Result<Self> {
         if let Ok(config_path) = std::env::var("PANDORA_CONFIG") {
             return Self::from_file(&config_path).with_context(|| {
@@ -179,6 +210,7 @@ impl Config {
         Ok(())
     }
 
+    /// Write a minimal example config file to the given path.
     pub fn save_example(path: impl AsRef<std::path::Path>) -> Result<()> {
         let path = path.as_ref();
         let home = dirs::home_dir().context("Could not determine home directory...")?;
@@ -198,18 +230,29 @@ impl Config {
         Ok(())
     }
 
+    /// Resolve the active data directory for a launcher, honoring its env var first.
     pub fn get_launcher_path(&self, launcher: crate::cli::Launcher) -> Option<PathBuf> {
         use crate::cli::Launcher;
 
         let env_var = match launcher {
+            Launcher::Azahar => "AZAHAR_PATH",
             Launcher::Cemu => "CEMU_PATH",
             Launcher::Citra => "CITRA_PATH",
             Launcher::Citron => "CITRON_PATH",
             Launcher::Dolphin => "DOLPHIN_PATH",
+            Launcher::Duckstation => "DUCKSTATION_PATH",
+            Launcher::Flycast => "FLYCAST_PATH",
+            Launcher::MelonDS => "MELONDS_PATH",
+            Launcher::Mgba => "MGBA_PATH",
+            Launcher::Mupen64Plus => "MUPEN64PLUS_PATH",
             Launcher::Pcsx2 => "PCSX2_PATH",
+            Launcher::Ppsspp => "PPSSPP_PATH",
+            Launcher::Rpcs3 => "RPCS3_PATH",
             Launcher::Shadps4 => "SHADPS4_PATH",
             Launcher::Steam => "STEAM_PATH",
             Launcher::Torzu => "TORZU_PATH",
+            Launcher::Xemu => "XEMU_PATH",
+            Launcher::Xenia => "XENIA_PATH",
             Launcher::Yuzu => "YUZU_PATH",
         };
 
@@ -218,22 +261,25 @@ impl Config {
         }
 
         match launcher {
+            Launcher::Azahar => self.paths.azahar.clone(),
             Launcher::Cemu => self.paths.cemu.clone(),
             Launcher::Citra => self.paths.citra.clone(),
             Launcher::Citron => self.paths.citron.clone(),
             Launcher::Dolphin => self.paths.dolphin.clone(),
+            Launcher::Duckstation => self.paths.duckstation.clone(),
+            Launcher::Flycast => self.paths.flycast.clone(),
+            Launcher::MelonDS => self.paths.melonds.clone(),
+            Launcher::Mgba => self.paths.mgba.clone(),
+            Launcher::Mupen64Plus => self.paths.mupen64plus.clone(),
             Launcher::Pcsx2 => self.paths.pcsx2.clone(),
+            Launcher::Ppsspp => self.paths.ppsspp.clone(),
+            Launcher::Rpcs3 => self.paths.rpcs3.clone(),
             Launcher::Shadps4 => self.paths.shadps4.clone(),
             Launcher::Steam => self.paths.steam.clone(),
             Launcher::Torzu => self.paths.torzu.clone(),
+            Launcher::Xemu => self.paths.xemu.clone(),
+            Launcher::Xenia => self.paths.xenia.clone(),
             Launcher::Yuzu => self.paths.yuzu.clone(),
         }
-    }
-
-    pub fn get_backup_dir(&self) -> Option<PathBuf> {
-        std::env::var("PANDORA_BACKUP_DIR")
-            .ok()
-            .map(PathBuf::from)
-            .or_else(|| self.paths.backup_dir.clone())
     }
 }

@@ -1,3 +1,5 @@
+//! Optional title database for mapping technical game IDs to human-readable names.
+
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

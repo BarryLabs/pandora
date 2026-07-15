@@ -47,9 +47,8 @@ impl Emulator for Torzu {
         path.join("nand/user/save").exists()
     }
 
-    fn find_games(base: &Path) -> Result<Vec<Game>> {
-        let config = Config::load().unwrap_or_default();
-        let db = config.title_db.as_ref();
+    fn find_games(base: &Path, config: Option<&Config>) -> Result<Vec<Game>> {
+        let db = config.and_then(|c| c.title_db.as_ref());
 
         let mut games = Vec::new();
         let saves = base.join("nand/user/save");

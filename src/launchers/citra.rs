@@ -1,5 +1,5 @@
 use crate::Game;
-use crate::config::EmulatorPaths;
+use crate::config::{Config, EmulatorPaths};
 use crate::launchers::Emulator;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
@@ -48,7 +48,7 @@ impl Emulator for Citra {
         path.join("sdmc").exists() || path.join("nand").exists()
     }
 
-    fn find_games(base: &Path) -> Result<Vec<Game>> {
+    fn find_games(base: &Path, _config: Option<&Config>) -> Result<Vec<Game>> {
         let mut games = Vec::new();
 
         let sdmc = base.join("sdmc");

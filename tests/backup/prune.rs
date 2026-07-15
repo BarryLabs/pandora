@@ -39,43 +39,22 @@ fn prune_removes_old_backups_respecting_retention() -> anyhow::Result<()> {
     let temp = tempfile::tempdir()?;
     let config = make_test_config(temp.path());
 
-    create_backup_entry(
-        temp.path(),
-        Launcher::Yuzu,
-        "Switch_0100000000010000",
+    for id in [
         "20240115_120000",
-        false,
-    );
-    create_backup_entry(
-        temp.path(),
-        Launcher::Yuzu,
-        "Switch_0100000000010000",
         "20240116_120000",
-        false,
-    );
-    create_backup_entry(
-        temp.path(),
-        Launcher::Yuzu,
-        "Switch_0100000000010000",
         "20240117_120000",
-        false,
-    );
-    create_backup_entry(
-        temp.path(),
-        Launcher::Yuzu,
-        "Switch_0100000000010000",
         "20240118_120000",
-        false,
-    );
+    ] {
+        create_backup_entry(temp.path(), Launcher::Xemu, "EEPROM", id, false);
+    }
 
-    let removed = prune(&config, Launcher::Yuzu, "Switch_0100000000010000", 2, false)?;
+    let removed = prune(&config, Launcher::Xemu, "EEPROM", 2, false)?;
 
     assert_eq!(removed.len(), 2);
     assert!(removed.contains(&"20240115_120000".to_string()));
     assert!(removed.contains(&"20240116_120000".to_string()));
 
-    let remaining =
-        pandora::backup::list_backups(&config, Launcher::Yuzu, "Switch_0100000000010000")?;
+    let remaining = pandora::backup::list_backups(&config, Launcher::Xemu, "EEPROM")?;
     assert_eq!(remaining.len(), 2);
 
     Ok(())
@@ -86,34 +65,15 @@ fn prune_dry_run_does_not_delete_anything() -> anyhow::Result<()> {
     let temp = tempfile::tempdir()?;
     let config = make_test_config(temp.path());
 
-    create_backup_entry(
-        temp.path(),
-        Launcher::Yuzu,
-        "Switch_0100000000010000",
-        "20240115_120000",
-        false,
-    );
-    create_backup_entry(
-        temp.path(),
-        Launcher::Yuzu,
-        "Switch_0100000000010000",
-        "20240116_120000",
-        false,
-    );
-    create_backup_entry(
-        temp.path(),
-        Launcher::Yuzu,
-        "Switch_0100000000010000",
-        "20240117_120000",
-        false,
-    );
+    for id in ["20240115_120000", "20240116_120000", "20240117_120000"] {
+        create_backup_entry(temp.path(), Launcher::Xemu, "EEPROM", id, false);
+    }
 
-    let removed = prune(&config, Launcher::Yuzu, "Switch_0100000000010000", 1, true)?;
+    let removed = prune(&config, Launcher::Xemu, "EEPROM", 1, true)?;
 
     assert_eq!(removed.len(), 2);
 
-    let remaining =
-        pandora::backup::list_backups(&config, Launcher::Yuzu, "Switch_0100000000010000")?;
+    let remaining = pandora::backup::list_backups(&config, Launcher::Xemu, "EEPROM")?;
     assert_eq!(remaining.len(), 3);
 
     Ok(())

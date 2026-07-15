@@ -12,15 +12,25 @@ use std::time::Duration;
 use super::state::{Action, MessageType, PopupMode, Screen};
 
 const LAUNCHER_CANDIDATES: &[(Launcher, &str)] = &[
-    (Launcher::Cemu, "🎮 Cemu"),
+    (Launcher::Azahar, "🌸 Azahar"),
+    (Launcher::Cemu, "☕ Cemu"),
     (Launcher::Citra, "👻 Citra"),
-    (Launcher::Citron, "🎮 Citron"),
+    (Launcher::Citron, "🍋 Citron"),
     (Launcher::Dolphin, "🐬 Dolphin"),
-    (Launcher::Pcsx2, "🎮 PCSX2"),
-    (Launcher::Shadps4, "🎮 ShadPS4"),
+    (Launcher::Duckstation, "🦆 Duckstation"),
+    (Launcher::Flycast, "🌀 Flycast"),
+    (Launcher::MelonDS, "🍉 MelonDS"),
+    (Launcher::Mgba, "🕹️ mGBA"),
+    (Launcher::Mupen64Plus, "🔺 Mupen64Plus"),
+    (Launcher::Pcsx2, "📀 PCSX2"),
+    (Launcher::Ppsspp, "📱 PPSSPP"),
+    (Launcher::Rpcs3, "🎮 RPCS3"),
+    (Launcher::Shadps4, "🎬 ShadPS4"),
     (Launcher::Steam, "🚂 Steam"),
-    (Launcher::Torzu, "🎮 Torzu"),
-    (Launcher::Yuzu, "🎮 Yuzu"),
+    (Launcher::Torzu, "🐟 Torzu"),
+    (Launcher::Xemu, "❎ Xemu"),
+    (Launcher::Xenia, "🟩 Xenia"),
+    (Launcher::Yuzu, "🍊 Yuzu"),
 ];
 
 pub struct App {

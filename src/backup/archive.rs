@@ -1,17 +1,14 @@
+//! Creating and extracting zip archives of save data.
+
 use crate::config::BackupSettings;
 use anyhow::{Context, Result};
-use sha2::{Digest, Sha256};
 use std::fs;
-use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use walkdir::WalkDir;
 use zip::write::FileOptions;
 
-pub fn sanitize(name: &str) -> String {
-    name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_")
-}
-
-fn should_exclude(path: &Path, patterns: &[String]) -> bool {
+/// Check whether a path matches any of the configured exclude patterns.
+pub fn should_exclude(path: &Path, patterns: &[String]) -> bool {
     if patterns.is_empty() {
         return false;
     }
@@ -34,6 +31,7 @@ fn should_exclude(path: &Path, patterns: &[String]) -> bool {
     })
 }
 
+/// Recursively zip the contents of a directory.
 pub fn zip_dir(
     src: &Path,
     dst: &Path,
@@ -77,6 +75,7 @@ pub fn zip_dir(
     Ok(())
 }
 
+/// Zip a directory using compression and exclusion settings from the config.
 pub fn zip_dir_with_settings(src: &Path, dst: &Path, settings: &BackupSettings) -> Result<()> {
     zip_dir(
         src,
@@ -86,6 +85,7 @@ pub fn zip_dir_with_settings(src: &Path, dst: &Path, settings: &BackupSettings) 
     )
 }
 
+/// Zip a single file into a one-entry archive.
 pub fn backup_single_file(src: &Path, dst: &Path, compression_level: i64) -> Result<()> {
     let file = fs::File::create(dst)?;
     let mut zip = zip::ZipWriter::new(file);
@@ -108,6 +108,7 @@ pub fn backup_single_file(src: &Path, dst: &Path, compression_level: i64) -> Res
     Ok(())
 }
 
+/// Extract a zip archive into a directory.
 pub fn unzip_file(src: &Path, dst: &Path) -> Result<()> {
     let file = fs::File::open(src)?;
     let mut archive = zip::ZipArchive::new(file)?;
@@ -129,79 +130,4 @@ pub fn unzip_file(src: &Path, dst: &Path) -> Result<()> {
         }
     }
     Ok(())
-}
-
-pub fn clear_dir(dir: &Path) -> Result<()> {
-    if !dir.exists() {
-        return Ok(());
-    }
-
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        let path = entry.path();
-
-        if entry.file_type()?.is_dir() {
-            fs::remove_dir_all(&path)
-                .with_context(|| format!("Failed to remove directory {}...", path.display()))?;
-        } else {
-            fs::remove_file(&path)
-                .with_context(|| format!("Failed to remove file {}...", path.display()))?;
-        }
-    }
-    Ok(())
-}
-
-/// Compute the SHA-256 checksum of a file.
-pub fn sha256_file(path: &Path) -> Result<String> {
-    let mut file = fs::File::open(path)?;
-    let mut hasher = Sha256::new();
-    let mut buffer = [0u8; 8192];
-    loop {
-        let read = file.read(&mut buffer)?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..read]);
-    }
-    Ok(hex::encode(hasher.finalize()))
-}
-
-/// Write a sidecar `.sha256` checksum file next to an archive.
-pub fn write_checksum(archive: &Path) -> Result<PathBuf> {
-    let hash = sha256_file(archive)?;
-
-    // archive.zip -> archive.zip.sha256
-    let mut sidecar_name = archive.file_name().unwrap_or_default().to_os_string();
-    sidecar_name.push(".sha256");
-    let sidecar = archive.with_file_name(sidecar_name);
-
-    let mut file = fs::File::create(&sidecar)?;
-    writeln!(
-        file,
-        "{}  {}",
-        hash,
-        archive.file_name().unwrap_or_default().to_string_lossy()
-    )?;
-    Ok(sidecar)
-}
-
-/// Read and verify a sidecar checksum for an archive.
-pub fn verify_checksum(archive: &Path) -> Result<bool> {
-    let mut sidecar_name = archive.file_name().unwrap_or_default().to_os_string();
-    sidecar_name.push(".sha256");
-    let sidecar = archive.with_file_name(sidecar_name);
-
-    if !sidecar.exists() {
-        // No checksum available: treat as unverified but not a failure.
-        return Ok(true);
-    }
-
-    let content = fs::read_to_string(&sidecar)?;
-    let expected = content
-        .split_whitespace()
-        .next()
-        .context("Invalid checksum file format...")?;
-
-    let actual = sha256_file(archive)?;
-    Ok(expected == actual)
 }

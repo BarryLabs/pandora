@@ -1,16 +1,31 @@
+//! Emulator-specific save discovery.
+//!
+//! Each supported launcher implements the [`Emulator`] trait, which defines how
+//! to locate the emulator data directory and enumerate individual save targets.
+
 use crate::Game;
 use crate::config::{Config, EmulatorPaths};
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
+pub mod azahar;
 pub mod cemu;
 pub mod citra;
 pub mod citron;
 pub mod dolphin;
+pub mod duckstation;
+pub mod flycast;
+pub mod melonds;
+pub mod mgba;
+pub mod mupen64plus;
 pub mod pcsx2;
+pub mod ppsspp;
+pub mod rpcs3;
 pub mod shadps4;
 pub mod steam;
 pub mod torzu;
+pub mod xemu;
+pub mod xenia;
 pub mod yuzu;
 
 /// Per-emulator contract used to discover and enumerate save data.
@@ -31,7 +46,7 @@ pub trait Emulator {
     fn validate(path: &Path) -> bool;
 
     /// Enumerate individual games/save folders under a validated base path.
-    fn find_games(base: &Path) -> Result<Vec<Game>>;
+    fn find_games(base: &Path, config: Option<&Config>) -> Result<Vec<Game>>;
 }
 
 /// Resolve the active save directory for an emulator, in priority order:
@@ -65,25 +80,7 @@ pub fn find_games<E: Emulator>(config: Option<&Config>) -> Result<Vec<Game>> {
             E::ENV_VAR
         )
     })?;
-    let mut games = E::find_games(&base)?;
+    let mut games = E::find_games(&base, config)?;
     games.sort_by_key(|g| g.name.to_lowercase());
     Ok(games)
-}
-
-/// Print discovered games/saves for an emulator.
-pub fn list_games<E: Emulator>(config: Option<&Config>) -> Result<()> {
-    let games = find_games::<E>(config)?;
-    if games.is_empty() {
-        println!("No {} saves found...", E::NAME);
-    } else {
-        for game in games {
-            let tag = if game.save_path.is_file() {
-                "[file]"
-            } else {
-                "[dir]"
-            };
-            println!("{} {} ({})", game.name, tag, game.save_path.display());
-        }
-    }
-    Ok(())
 }

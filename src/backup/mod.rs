@@ -1,30 +1,77 @@
+//! Create, restore, list, and prune encrypted or plaintext save archives.
+
+use self::archive::{backup_single_file, unzip_file, zip_dir_with_settings};
+pub mod archive;
+pub mod crypto;
+pub mod integrity;
+
+use self::integrity::{ChecksumStatus, checksum_status, sidecar_path, write_checksum};
 use crate::cli::Launcher;
 use crate::config::Config;
-use crate::crypto;
-use crate::utils::{
-    backup_single_file, clear_dir, sanitize, unzip_file, verify_checksum, write_checksum,
-    zip_dir_with_settings,
-};
 use anyhow::{Context, Result, bail};
 use chrono::Local;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+/// Replace characters that are illegal in file names with an underscore.
+fn sanitize(name: &str) -> String {
+    name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_")
+}
+
+/// Resolve a save target by exact game name, falling back to a raw title ID
+/// for launchers that use a title database.
+fn resolve_game_target(config: &Config, launcher: Launcher, game: &str) -> Result<PathBuf> {
+    let games = launcher.find_games(Some(config))?;
+
+    games
+        .iter()
+        .find(|g| g.name.eq_ignore_ascii_case(game))
+        .cloned()
+        .or_else(|| {
+            if launcher.uses_title_db() {
+                games
+                    .iter()
+                    .find(|g| {
+                        launcher
+                            .raw_id_from_name(&g.name)
+                            .is_some_and(|id| id.eq_ignore_ascii_case(game))
+                    })
+                    .cloned()
+            } else {
+                None
+            }
+        })
+        .map(|g| g.save_path)
+        .with_context(|| format!("Game '{}' not found for {}.", game, launcher))
+}
+
+/// Return the directory used to store backups for a given launcher and game.
+///
+/// Honors the `PANDORA_BACKUP_DIR` environment variable, then falls back to
+/// `config.paths.backup_dir` and finally the platform-specific data directory.
 pub fn get_backup_dir(config: &Config, launcher: Launcher, game: &str) -> Result<PathBuf> {
-    let base = if let Some(ref backup_dir) = config.paths.backup_dir {
-        backup_dir.clone()
-    } else {
-        dirs::data_dir()
-            .context("Could not determine data directory...")?
-            .join("pandora/backups")
-    };
+    let base = std::env::var("PANDORA_BACKUP_DIR")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| config.paths.backup_dir.clone())
+        .unwrap_or_else(|| {
+            dirs::data_dir()
+                .map(|d| d.join("pandora/backups"))
+                .unwrap_or_else(|| PathBuf::from("backups"))
+        });
 
     let path = base.join(launcher.to_string()).join(sanitize(game));
     fs::create_dir_all(&path)?;
     Ok(path)
 }
 
+/// Create a zip archive of the selected game's save data.
+///
+/// If `output` is `None`, the archive is written to the configured backup
+/// directory. When `encrypt` is true, the zip is encrypted with a user-supplied
+/// password and the plaintext copy is removed unless `keep_plaintext` is true.
 pub fn backup(
     config: &Config,
     launcher: Launcher,
@@ -34,12 +81,7 @@ pub fn backup(
     keep_plaintext: bool,
     password: Option<&str>,
 ) -> Result<PathBuf> {
-    let games = launcher.find_games(Some(config))?;
-    let target = games
-        .into_iter()
-        .find(|g| g.name.eq_ignore_ascii_case(game))
-        .with_context(|| format!("Game '{}' not found for {}", game, launcher))?
-        .save_path;
+    let target = resolve_game_target(config, launcher, game)?;
 
     let timestamp = Local::now().format("%Y%m%d_%H%M%S");
     let (backup_dir, zip_name) = match output {
@@ -71,7 +113,6 @@ pub fn backup(
         zip_dir_with_settings(&target, &zip_file, &config.backup)?;
     }
 
-    // Write a sidecar checksum so restore can detect corruption.
     let _checksum = write_checksum(&zip_file)?;
 
     if !encrypt {
@@ -86,17 +127,32 @@ pub fn backup(
 
     crypto::encrypt_file(&zip_file, &enc_path, &pass, &config.encryption)?;
 
-    // Preserve the checksum on the encrypted archive.
     let _checksum = write_checksum(&enc_path)?;
 
     if !keep_plaintext {
         fs::remove_file(&zip_file)
             .with_context(|| format!("Failed to remove plaintext: {}...", zip_file.display()))?;
+        // The plaintext's checksum sidecar would otherwise be orphaned.
+        let plain_sidecar = sidecar_path(&zip_file);
+        if plain_sidecar.exists() {
+            fs::remove_file(&plain_sidecar)?;
+        }
     }
 
     Ok(enc_path)
 }
 
+/// Outcome of a successful restore.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RestoreReport {
+    /// How the archive was verified before it was applied.
+    pub checksum: ChecksumStatus,
+}
+
+/// Restore a game's save data from a backup archive.
+///
+/// If `backup_id` is `None`, the most recent backup is used. A safety backup of
+/// the current save data is created before overwriting.
 pub fn restore(
     config: &Config,
     launcher: Launcher,
@@ -105,12 +161,19 @@ pub fn restore(
     decrypt: bool,
     password: Option<&str>,
 ) -> Result<()> {
-    let games = launcher.find_games(Some(config))?;
-    let target = games
-        .into_iter()
-        .find(|g| g.name.eq_ignore_ascii_case(game))
-        .with_context(|| format!("Game '{}' not found for {}", game, launcher))?
-        .save_path;
+    restore_with_report(config, launcher, game, backup_id, decrypt, password).map(|_| ())
+}
+
+/// Like [`restore`], but also reports how the archive was verified.
+pub fn restore_with_report(
+    config: &Config,
+    launcher: Launcher,
+    game: &str,
+    backup_id: Option<&str>,
+    decrypt: bool,
+    password: Option<&str>,
+) -> Result<RestoreReport> {
+    let target = resolve_game_target(config, launcher, game)?;
 
     let backup_dir = get_backup_dir(config, launcher, game)?;
 
@@ -144,14 +207,19 @@ pub fn restore(
 
     let is_encrypted = backup_file.extension().map(|e| e == "enc").unwrap_or(false);
 
-    if !verify_checksum(&backup_file)? {
+    let checksum = checksum_status(&backup_file)?;
+    if checksum == ChecksumStatus::Mismatch {
         bail!(
             "Backup checksum verification failed for {}. The archive may be corrupted...",
             backup_file.display()
         );
     }
 
-    let lock_path = target.with_extension("pandora_restore_lock");
+    // Append rather than replace the extension so "Game.A" and "Game.B" do not
+    // share a lock file.
+    let mut lock_name = target.as_os_str().to_owned();
+    lock_name.push(".pandora_restore_lock");
+    let lock_path = PathBuf::from(lock_name);
     let _lock = Lockfile::new(&lock_path)
         .with_context(|| format!("Could not create restore lock: {}...", lock_path.display()))?;
 
@@ -172,7 +240,7 @@ pub fn restore(
     let timestamp = Local::now().format("%Y%m%d_%H%M%S");
     let safety_path = backup_dir.join(format!("auto_pre_restore_{}.zip", timestamp));
 
-    if target.exists() {
+    if config.backup.pre_restore_backup && target.exists() {
         if target.is_file() {
             backup_single_file(&target, &safety_path, config.backup.compression_level)?;
         } else {
@@ -180,7 +248,7 @@ pub fn restore(
         }
     }
 
-    let is_file_backup = target.extension().is_some() || target.to_string_lossy().ends_with(".raw");
+    let is_file_backup = is_file_restore(&zip_path, &target)?;
 
     let parent_dir = target
         .parent()
@@ -191,21 +259,73 @@ pub fn restore(
             .with_context(|| format!("Failed to create directory: {}...", parent_dir.display()))?;
     }
 
-    if is_file_backup {
-        if target.exists() {
-            fs::remove_file(&target)?;
-        }
-        unzip_file(&zip_path, parent_dir)?;
+    // Extract into a staging directory beside the target. Live saves are not
+    // touched until extraction has fully succeeded. The staging directory is on
+    // the same filesystem as the target, so the renames below do not copy data.
+    let staging = tempfile::Builder::new()
+        .prefix(".pandora-restore-")
+        .tempdir_in(parent_dir)
+        .context("Failed to create staging directory...")?;
+    let staged_root = staging.path().join("new");
+    unzip_file(&zip_path, &staged_root)
+        .context("Failed to extract backup. Live saves were not modified...")?;
+
+    let staged = if is_file_backup {
+        single_file_in(&staged_root)?
     } else {
-        if target.exists() {
-            clear_dir(&target)?;
-        } else {
-            fs::create_dir_all(&target)?;
-        }
-        unzip_file(&zip_path, &target)?;
+        staged_root
+    };
+
+    // Move the current saves into the staging directory, then move the new saves
+    // into place. Old saves are removed when `staging` drops, so only a fully
+    // successful restore discards them. If the second rename fails, the old saves
+    // are moved back.
+    let had_existing = target.exists();
+    let old = staging.path().join("old");
+    if had_existing {
+        fs::rename(&target, &old).with_context(|| {
+            format!(
+                "Failed to move current saves aside: {}...",
+                target.display()
+            )
+        })?;
     }
 
-    Ok(())
+    if let Err(e) = fs::rename(&staged, &target) {
+        if had_existing && let Err(rollback) = fs::rename(&old, &target) {
+            // Keep the staging directory so the previous saves are not deleted.
+            let kept = staging.keep();
+            bail!(
+                "Restore failed ({}) and rollback failed ({}). Previous saves are preserved in {}...",
+                e,
+                rollback,
+                kept.display()
+            );
+        }
+        return Err(e).with_context(|| {
+            format!(
+                "Failed to move restored saves into place: {}...",
+                target.display()
+            )
+        });
+    }
+
+    Ok(RestoreReport { checksum })
+}
+
+/// Return the only regular file directly inside `dir`.
+fn single_file_in(dir: &Path) -> Result<PathBuf> {
+    let mut files = fs::read_dir(dir)?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.is_file());
+    let first = files
+        .next()
+        .context("Backup archive contained no file...")?;
+    if files.next().is_some() {
+        bail!("Backup archive contained more than one file for a single-file save...");
+    }
+    Ok(first)
 }
 
 struct Lockfile {
@@ -214,13 +334,23 @@ struct Lockfile {
 
 impl Lockfile {
     fn new(path: &Path) -> Result<Self> {
-        if path.exists() {
-            bail!(
+        use std::io::Write as _;
+
+        // `create_new` fails atomically if the file exists, so two restores
+        // cannot both acquire the lock.
+        let mut file = match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+        {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => bail!(
                 "Restore already in progress or a previous restore failed. Remove {} to continue...",
                 path.display()
-            );
-        }
-        fs::write(path, format!("{}", std::process::id()))?;
+            ),
+            Err(e) => return Err(e.into()),
+        };
+        file.write_all(std::process::id().to_string().as_bytes())?;
         Ok(Self {
             path: path.to_path_buf(),
         })
@@ -233,14 +363,20 @@ impl Drop for Lockfile {
     }
 }
 
+/// Metadata for a single backup archive.
 #[derive(Clone)]
 pub struct BackupEntry {
+    /// Timestamp / filename stem of the backup.
     pub id: String,
+    /// Whether the archive is encrypted.
     pub encrypted: bool,
+    /// Human-readable modification time of the archive.
     pub created: String,
+    /// Archive size in bytes.
     pub size: u64,
 }
 
+/// List all backups for a game, sorted newest to oldest by timestamp.
 pub fn list_backups(config: &Config, launcher: Launcher, game: &str) -> Result<Vec<BackupEntry>> {
     let backup_dir = get_backup_dir(config, launcher, game)?;
     let mut backups = Vec::new();
@@ -284,12 +420,27 @@ pub fn list_backups(config: &Config, launcher: Launcher, game: &str) -> Result<V
     Ok(backups)
 }
 
+fn is_file_restore(zip_path: &Path, target: &Path) -> Result<bool> {
+    if target.exists() {
+        return Ok(target.is_file());
+    }
+
+    let file = fs::File::open(zip_path)?;
+    let mut archive = zip::ZipArchive::new(file)?;
+    if archive.len() != 1 {
+        return Ok(false);
+    }
+    let entry = archive.by_index(0)?;
+    Ok(entry.is_file())
+}
+
 fn fmt_modified_time(time: std::time::SystemTime) -> String {
     let dt = chrono::DateTime::<chrono::Local>::from(time);
     dt.format("%Y-%m-%d %H:%M:%S").to_string()
 }
 
-fn resolve_backup_path(
+/// Locate an existing backup by id, preferring the encrypted variant.
+pub fn resolve_backup_path(
     backup_dir: &std::path::Path,
     backup_id: &str,
 ) -> Option<std::path::PathBuf> {
@@ -304,6 +455,10 @@ fn resolve_backup_path(
     }
 }
 
+/// Inspect a restore candidate without writing anything.
+///
+/// Returns the archive path, the number of entries it contains, whether it is
+/// encrypted, and the target game whose save data would be overwritten.
 pub fn describe_restore(
     config: &Config,
     launcher: Launcher,
@@ -312,8 +467,23 @@ pub fn describe_restore(
 ) -> Result<(std::path::PathBuf, usize, bool, crate::Game)> {
     let games = launcher.find_games(Some(config))?;
     let target = games
-        .into_iter()
+        .iter()
         .find(|g| g.name.eq_ignore_ascii_case(game))
+        .cloned()
+        .or_else(|| {
+            if launcher.uses_title_db() {
+                games
+                    .iter()
+                    .find(|g| {
+                        launcher
+                            .raw_id_from_name(&g.name)
+                            .is_some_and(|id| id.eq_ignore_ascii_case(game))
+                    })
+                    .cloned()
+            } else {
+                None
+            }
+        })
         .with_context(|| format!("Game '{}' not found for {}", game, launcher))?;
 
     let backup_dir = get_backup_dir(config, launcher, game)?;
@@ -353,10 +523,10 @@ fn count_zip_entries(
     let _temp: Option<tempfile::NamedTempFile>;
 
     if is_encrypted {
-        let pass = crate::crypto::get_password()?;
+        let pass = self::crypto::get_password()?;
         let temp = tempfile::NamedTempFile::with_suffix(".zip")?;
         zip_path = temp.path().to_path_buf();
-        crate::crypto::decrypt_file(backup_file, &zip_path, &pass, &config.encryption)
+        self::crypto::decrypt_file(backup_file, &zip_path, &pass, &config.encryption)
             .context("Decryption failed - wrong password or corrupted file...")?;
         _temp = Some(temp);
     } else {
@@ -369,6 +539,7 @@ fn count_zip_entries(
     Ok(archive.len())
 }
 
+/// Delete a single backup archive and its sidecar checksum.
 pub fn delete(config: &Config, launcher: Launcher, game_name: &str, backup_id: &str) -> Result<()> {
     let backup_dir = get_backup_dir(config, launcher, game_name)?;
 
@@ -382,9 +553,18 @@ pub fn delete(config: &Config, launcher: Launcher, game_name: &str, backup_id: &
         fs::remove_file(&backup_path)?;
     }
 
+    let sidecar = sidecar_path(&backup_path);
+    if sidecar.exists() {
+        fs::remove_file(&sidecar)?;
+    }
+
     Ok(())
 }
 
+/// Remove old backups, keeping only the newest `retention_count`.
+///
+/// When `dry_run` is true, returns the ids that would be removed without
+/// deleting any files.
 pub fn prune(
     config: &Config,
     launcher: Launcher,
