@@ -15,22 +15,25 @@ impl Emulator for Azahar {
     }
 
     fn candidate_paths() -> Vec<PathBuf> {
+        // Azahar keeps its user data in `azahar-emu` under XDG data and config
+        // (upstream: common/common_paths.h). The Flatpak app is org.azahar_emu.Azahar.
         #[cfg(target_os = "linux")]
         let candidates = [
-            dirs::config_dir().map(|d| d.join("azahar")),
-            dirs::data_dir().map(|d| d.join("azahar")),
-            dirs::home_dir().map(|h| h.join(".local/share/azahar")),
-            dirs::home_dir().map(|h| h.join(".config/azahar")),
-            dirs::home_dir().map(|h| h.join(".var/app/org.azahar_emu.Azahar/config/azahar")),
-            dirs::home_dir().map(|h| h.join(".var/app/org.azahar_emu.Azahar/data/azahar")),
+            dirs::data_dir().map(|d| d.join("azahar-emu")),
+            dirs::config_dir().map(|d| d.join("azahar-emu")),
+            dirs::home_dir().map(|h| h.join(".var/app/org.azahar_emu.Azahar/data/azahar-emu")),
+            dirs::home_dir().map(|h| h.join(".var/app/org.azahar_emu.Azahar/config/azahar-emu")),
+            dirs::data_dir().map(|d| d.join("lime3ds-emu")),
+            dirs::config_dir().map(|d| d.join("lime3ds-emu")),
         ];
 
         #[cfg(target_os = "windows")]
         let candidates = {
             let mut c = vec![
-                dirs::data_roaming_dir().map(|d| d.join("azahar")),
-                dirs::config_dir().map(|d| d.join("azahar")),
-                dirs::data_local_dir().map(|d| d.join("azahar")),
+                dirs::data_dir().map(|d| d.join("Azahar")),
+                dirs::config_dir().map(|d| d.join("Azahar")),
+                dirs::data_local_dir().map(|d| d.join("Azahar")),
+                dirs::data_dir().map(|d| d.join("Lime3DS")),
             ];
             for drive in 'C'..='Z' {
                 c.push(Some(PathBuf::from(format!("{}:\\azahar", drive))));
@@ -43,8 +46,9 @@ impl Emulator for Azahar {
             c
         };
 
+        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
-        let candidates = [dirs::home_dir().map(|h| h.join("Library/Application Support/azahar"))];
+        let candidates = [dirs::home_dir().map(|h| h.join("Library/Application Support/Azahar"))];
 
         #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
         let candidates: [Option<PathBuf>; 0] = [];
@@ -70,6 +74,7 @@ impl Emulator for Azahar {
             games.push(Game {
                 name: "SDMC".to_string(),
                 save_path: sdmc.clone(),
+                files: None,
             });
 
             // Try to enumerate individual title save folders.
@@ -105,6 +110,7 @@ impl Emulator for Azahar {
                                         games.push(Game {
                                             name: format!("3DS_{}", title_id_low),
                                             save_path: data,
+                                            files: None,
                                         });
                                     }
                                 }
@@ -116,6 +122,7 @@ impl Emulator for Azahar {
                             games.push(Game {
                                 name: format!("ExtData_{}", id1.file_name().to_string_lossy()),
                                 save_path: extdata,
+                                files: None,
                             });
                         }
                     }
@@ -128,6 +135,7 @@ impl Emulator for Azahar {
             games.push(Game {
                 name: "NAND".to_string(),
                 save_path: nand,
+                files: None,
             });
         }
 
@@ -136,6 +144,7 @@ impl Emulator for Azahar {
             games.push(Game {
                 name: "SysData".to_string(),
                 save_path: sysdata,
+                files: None,
             });
         }
 
@@ -150,6 +159,7 @@ impl Emulator for Azahar {
                 games.push(Game {
                     name: name.to_string(),
                     save_path: p,
+                    files: None,
                 });
             }
         }

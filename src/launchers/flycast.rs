@@ -43,6 +43,7 @@ impl Emulator for Flycast {
             c
         };
 
+        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         let candidates = [dirs::home_dir().map(|h| h.join("Library/Application Support/flycast"))];
 
@@ -73,6 +74,7 @@ impl Emulator for Flycast {
                     games.push(Game {
                         name: format!("VMU_{}", name.trim_end_matches(".bin")),
                         save_path: entry.path(),
+                        files: None,
                     });
                 }
             }
@@ -84,6 +86,7 @@ impl Emulator for Flycast {
                     games.push(Game {
                         name: name.to_string(),
                         save_path: p,
+                        files: None,
                     });
                 }
             }
@@ -94,6 +97,7 @@ impl Emulator for Flycast {
                 games.push(Game {
                     name: "SaveStates".to_string(),
                     save_path: states,
+                    files: None,
                 });
             }
         }
@@ -105,6 +109,7 @@ impl Emulator for Flycast {
                 games.push(Game {
                     name: name.to_string(),
                     save_path: p,
+                    files: None,
                 });
             }
         }

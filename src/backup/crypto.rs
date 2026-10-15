@@ -141,6 +141,12 @@ fn derive_key(password: &[u8], salt: &[u8], params: KdfParams) -> Result<[u8; KE
     Ok(key)
 }
 
+/// Build a ChaCha20-Poly1305 nonce from its bytes. The length is checked here, so a bad
+/// nonce is an error rather than a panic.
+fn nonce_from(bytes: &[u8]) -> Result<Nonce> {
+    Nonce::try_from(bytes).map_err(|_| anyhow::anyhow!("Invalid nonce length..."))
+}
+
 fn cipher_for(key: &[u8; KEY_LEN]) -> Result<ChaCha20Poly1305> {
     ChaCha20Poly1305::new_from_slice(key).map_err(|_| anyhow::anyhow!("Invalid key length..."))
 }
@@ -170,7 +176,7 @@ pub fn encrypt_file(
     let key = derive_key(password.as_bytes(), &salt, params)?;
     let ciphertext = cipher_for(&key)?
         .encrypt(
-            Nonce::from_slice(&nonce_bytes),
+            &nonce_from(&nonce_bytes)?,
             Payload {
                 msg: &plaintext,
                 aad: &header,
@@ -245,7 +251,7 @@ fn decrypt_v2(data: &[u8], password: &str) -> Result<Vec<u8>> {
     let key = derive_key(password.as_bytes(), salt, params)?;
     cipher_for(&key)?
         .decrypt(
-            Nonce::from_slice(nonce),
+            &nonce_from(nonce)?,
             Payload {
                 msg: ciphertext,
                 aad: header,
@@ -265,7 +271,7 @@ fn decrypt_legacy(data: &[u8], password: &str, settings: &EncryptionSettings) ->
 
     let key = derive_key(password.as_bytes(), salt, params)?;
     cipher_for(&key)?
-        .decrypt(Nonce::from_slice(nonce), ciphertext)
+        .decrypt(&nonce_from(nonce)?, ciphertext)
         .map_err(|_| anyhow::anyhow!("Decryption failed..."))
 }
 

@@ -35,6 +35,7 @@ impl Emulator for Yuzu {
             c
         };
 
+        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         let candidates = [dirs::home_dir().map(|h| h.join("Library/Application Support/yuzu"))];
 
@@ -68,6 +69,7 @@ impl Emulator for Yuzu {
                     games.push(Game {
                         name: display_name,
                         save_path: entry.path(),
+                        files: None,
                     });
                 }
             }

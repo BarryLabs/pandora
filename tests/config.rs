@@ -58,15 +58,41 @@ steam = "/steam"
 }
 
 #[test]
-fn config_path_respects_pandora_config_env() -> anyhow::Result<()> {
+fn config_path_respects_pandora_config_path_env() -> anyhow::Result<()> {
     let dir = tempdir()?;
     let path = dir.path().join("custom.toml");
 
-    unsafe { std::env::set_var("PANDORA_CONFIG", &path) };
+    unsafe { std::env::set_var("PANDORA_CONFIG_PATH", &path) };
     let resolved = Config::path()?;
-    unsafe { std::env::remove_var("PANDORA_CONFIG") };
+    unsafe { std::env::remove_var("PANDORA_CONFIG_PATH") };
 
     assert_eq!(resolved, path);
 
     Ok(())
+}
+
+#[test]
+fn env_path_prefers_current_name_and_falls_back_to_old_name() {
+    use pandora::config::env_path;
+    use std::path::PathBuf;
+
+    let (new, old) = ("PANDORA_TEST_ENV_NEW", "PANDORA_TEST_ENV_OLD");
+    unsafe {
+        std::env::remove_var(new);
+        std::env::set_var(old, "/old");
+    }
+    assert_eq!(env_path(&[new, old]), Some(PathBuf::from("/old")));
+
+    unsafe { std::env::set_var(new, "/new") };
+    assert_eq!(env_path(&[new, old]), Some(PathBuf::from("/new")));
+
+    // An empty value counts as unset.
+    unsafe { std::env::set_var(new, "") };
+    assert_eq!(env_path(&[new, old]), Some(PathBuf::from("/old")));
+
+    unsafe {
+        std::env::remove_var(new);
+        std::env::remove_var(old);
+    }
+    assert_eq!(env_path(&[new, old]), None);
 }

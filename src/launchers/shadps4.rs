@@ -37,6 +37,7 @@ impl Emulator for Shadps4 {
             c
         };
 
+        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         let candidates = [dirs::home_dir().map(|h| h.join("Library/Application Support/shadPS4"))];
 
@@ -68,6 +69,7 @@ impl Emulator for Shadps4 {
                         games.push(Game {
                             name: format!("PS4_{}", serial),
                             save_path: entry.path(),
+                            files: None,
                         });
                     }
                 }

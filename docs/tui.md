@@ -13,6 +13,7 @@ pandora tui
 | Key | Action |
 |-----|--------|
 | `↑` / `↓` or `j` / `k` | Navigate lists |
+| `t` | Switch color theme (saved to the config file) |
 | `Enter` | Select item / confirm popup |
 | `Esc` | Go back / cancel popup / quit |
 | `q` | Quit (any screen) |

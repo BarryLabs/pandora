@@ -335,3 +335,59 @@ fn encrypted_backup_leaves_only_encrypted_artifacts() {
         vec![format!("{id}.zip.enc"), format!("{id}.zip.enc.sha256")]
     );
 }
+
+#[test]
+fn dolphin_game_entry_backs_up_and_restores_only_its_own_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().join("dolphin");
+    let card = base.join("GC/USA/Card A");
+    fs::create_dir_all(&card).unwrap();
+    fs::write(card.join("01-GMSE-a.gci"), "a-original").unwrap();
+    fs::write(card.join("01-GMSE-b.gci"), "b-original").unwrap();
+    fs::write(card.join("01-GZLE-c.gci"), "c-original").unwrap();
+
+    let config = Config {
+        paths: EmulatorPaths {
+            dolphin: Some(base.clone()),
+            backup_dir: Some(temp.path().join("backups")),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let archive = backup(&config, Launcher::Dolphin, "GMSE", None, false, false, None).unwrap();
+    let archived = {
+        let file = fs::File::open(&archive).unwrap();
+        let zip = zip::ZipArchive::new(file).unwrap();
+        let mut names: Vec<String> = zip.file_names().map(|n| n.unwrap().to_string()).collect();
+        names.sort();
+        names
+    };
+    assert_eq!(archived, vec!["01-GMSE-a.gci", "01-GMSE-b.gci"]);
+
+    // Change the archived files, add a file that is not in the archive, and change another game's save.
+    fs::write(card.join("01-GMSE-a.gci"), "a-changed").unwrap();
+    fs::write(card.join("01-GMSE-b.gci"), "b-changed").unwrap();
+    fs::write(card.join("01-GMSE-new.gci"), "new").unwrap();
+    fs::write(card.join("01-GZLE-c.gci"), "c-changed").unwrap();
+
+    restore(&config, Launcher::Dolphin, "GMSE", None, false, None).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(card.join("01-GMSE-a.gci")).unwrap(),
+        "a-original"
+    );
+    assert_eq!(
+        fs::read_to_string(card.join("01-GMSE-b.gci")).unwrap(),
+        "b-original"
+    );
+    assert_eq!(
+        fs::read_to_string(card.join("01-GMSE-new.gci")).unwrap(),
+        "new"
+    );
+    assert_eq!(
+        fs::read_to_string(card.join("01-GZLE-c.gci")).unwrap(),
+        "c-changed"
+    );
+    assert!(leftovers(&base.join("GC/USA")).is_empty());
+}

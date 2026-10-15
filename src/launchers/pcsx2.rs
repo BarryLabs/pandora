@@ -36,6 +36,7 @@ impl Emulator for Pcsx2 {
             c
         };
 
+        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         let candidates = [dirs::home_dir().map(|h| h.join("Library/Application Support/PCSX2"))];
 
@@ -65,6 +66,7 @@ impl Emulator for Pcsx2 {
                         games.push(Game {
                             name: format!("Memcard_{}", stem),
                             save_path: path,
+                            files: None,
                         });
                     }
                 } else if entry.file_type()?.is_dir() {
@@ -80,6 +82,7 @@ impl Emulator for Pcsx2 {
                             games.push(Game {
                                 name: format!("Memcard_{}_{}", folder, stem),
                                 save_path: sub.path(),
+                                files: None,
                             });
                         }
                     }
@@ -100,6 +103,7 @@ impl Emulator for Pcsx2 {
                     games.push(Game {
                         name: format!("State_{}", stem),
                         save_path: entry.path(),
+                        files: None,
                     });
                 }
             }

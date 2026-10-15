@@ -6,6 +6,7 @@ pub fn run(show: bool) -> Result<()> {
     let path = Config::path()?;
     println!("Config path: {}", path.display());
     println!("Status: {}", status(&path));
+    println!("GameTDB: {}", gametdb_status());
 
     if show {
         if path.exists() {
@@ -27,5 +28,14 @@ fn status(path: &std::path::Path) -> String {
     match Config::load() {
         Ok(_) => "valid".to_string(),
         Err(e) => format!("INVALID: {:#}", e),
+    }
+}
+
+/// Describe whether GameTDB's `wiitdb.xml` is in place, where Pandora looks for it.
+fn gametdb_status() -> String {
+    match pandora::gametdb::default_path() {
+        Some(path) if path.is_file() => format!("found at {}", path.display()),
+        Some(path) => format!("not found (place wiitdb.xml at {})", path.display()),
+        None => "not found (no config directory)".to_string(),
     }
 }

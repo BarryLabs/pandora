@@ -36,6 +36,7 @@ impl Emulator for Rpcs3 {
             c
         };
 
+        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         let candidates = [dirs::home_dir().map(|h| h.join("Library/Application Support/RPCS3"))];
 
@@ -75,6 +76,7 @@ impl Emulator for Rpcs3 {
                             games.push(Game {
                                 name: format!("PS3_{}", title_id),
                                 save_path: entry.path(),
+                                files: None,
                             });
                         }
                     }
@@ -85,6 +87,7 @@ impl Emulator for Rpcs3 {
                     games.push(Game {
                         name: format!("Trophies_{}", account.file_name().to_string_lossy()),
                         save_path: trophy,
+                        files: None,
                     });
                 }
             }

@@ -4,6 +4,36 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-10-14
+
+### Added
+
+- Dolphin game names come from GameTDB's `wiitdb.xml`, placed next to `config.toml`. Names show the base game, for example `Super Mario Sunshine` for `GMSE`. The file is not shipped with Pandora.
+- TUI color themes: Pastel (the default), Dracula, and Catppuccin Mocha. Press `t` to switch. The choice is saved to `ui.theme` in the config file, and only that key is changed.
+- Mesen launcher (Mesen2). Battery saves are read from `Saves/` in Mesen2's home folder.
+- Nestopia launcher. Save folder must be set with `paths.nestopia` or `NESTOPIA_PATH`.
+- SameBoy launcher. Scans a ROM folder for `<rom>.sav` files next to `.gb` or `.gbc` ROMs.
+- ScummVM launcher. Save slots (`<target>.NNN`) are read from `$XDG_DATA_HOME/scummvm/saves`. Linux only for automatic discovery.
+- Mednafen launcher. Save files are read from `sav/` under `~/.mednafen`, or `MEDNAFEN_PATH`.
+- MAME launcher. NVRAM is read from the `nvram/` folder, checked under `~/.mame` by convention. Set `MAME_PATH` for other locations.
+- Vita3K launcher. Saves are read from `ux0/user/<id>/savedata` in its preferences folder.
+- ares launcher. Pandora reads a saves folder that you set in ares. ares' default, saves beside each ROM, is not supported.
+- Lutris launcher (Linux). Each Wine game's prefix is backed up as a whole. Native games are skipped. Adds a dependency on `serde_yaml_ng` to read Lutris game files.
+- RetroArch launcher. Saves are read from the folder set in `retroarch.cfg` (`savefile_directory`), and core-sorted saves are labelled with the core name. Set `paths.retroarch` or `RETROARCH_PATH` to override the config directory.
+
+### Changed
+- Dependencies upgraded to current major versions: argon2 0.6, chacha20poly1305 0.11, dirs 7, zip 9, and quick-xml 0.42. Encrypted backups and archives are unchanged. Files written by 0.7.0 restore with this build, and the reverse also works.
+
+- Steam `Saves` mode entries are named after the game (for example `RuneScape: Dragonwilds (Steam data)`) instead of `Steam_<appid>`, `Proton_<appid>`, and `ProtonPrefix_<appid>`. Existing backups stored under the old folder names must be renamed to match before `pandora backups` shows them.
+- Dolphin lists one entry per GameCube game on each memory card, named by game code (or title database name). Each entry backs up and restores only that game's save files. Wii titles are named by their game code. Backups stored under the old `GC_*` and `Wii_*` names must be renamed to be listed.
+- macOS save-location code is marked `UNTESTED` in the source, and the docs say macOS support is best-effort.
+- Environment variable names are now uniform. Launchers use `<LAUNCHER>_PATH`, Pandora's own paths use `PANDORA_*_PATH`, and `PANDORA_PASSWORD` is unchanged. Renamed: `PANDORA_CONFIG` to `PANDORA_CONFIG_PATH`, `PANDORA_BACKUP_DIR` to `PANDORA_BACKUP_PATH`, and `STEAM_LIBRARY` to `STEAM_LIBRARY_PATH`. The old names still work as fallbacks.
+
+### Fixed
+
+- Azahar Linux discovery looked in the wrong folder. Upstream keeps Azahar data in `azahar-emu`, and the module used `azahar`, so Linux installs were never found. Azahar also reads the old Lime3DS folder (`lime3ds-emu`), which covers existing Lime3DS saves.
+- CLI launcher names now match the names printed in output and used in the docs. `melonds` and `mupen64plus` were rejected before. **Breaking:** the old spellings `melon-ds` and `mupen64-plus` are no longer accepted; use `melonds` and `mupen64plus`.
+
 ## [0.6.0] - 2026-10-14
 
 ### Added

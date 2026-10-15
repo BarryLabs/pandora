@@ -39,6 +39,7 @@ pub fn run(
         Some(name) => vec![Game {
             name,
             save_path: PathBuf::new(),
+            files: None,
         }],
         None => launcher.find_games(Some(config))?,
     };

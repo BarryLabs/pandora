@@ -8,6 +8,7 @@ use crate::config::{Config, EmulatorPaths};
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
+pub mod ares;
 pub mod azahar;
 pub mod cemu;
 pub mod citra;
@@ -15,15 +16,24 @@ pub mod citron;
 pub mod dolphin;
 pub mod duckstation;
 pub mod flycast;
+pub mod lutris;
+pub mod mame;
+pub mod mednafen;
 pub mod melonds;
+pub mod mesen;
 pub mod mgba;
 pub mod mupen64plus;
+pub mod nestopia;
 pub mod pcsx2;
 pub mod ppsspp;
+pub mod retroarch;
 pub mod rpcs3;
+pub mod sameboy;
+pub mod scummvm;
 pub mod shadps4;
 pub mod steam;
 pub mod torzu;
+pub mod vita3k;
 pub mod xemu;
 pub mod xenia;
 pub mod yuzu;
@@ -82,5 +92,24 @@ pub fn find_games<E: Emulator>(config: Option<&Config>) -> Result<Vec<Game>> {
     })?;
     let mut games = E::find_games(&base, config)?;
     games.sort_by_key(|g| g.name.to_lowercase());
+    Ok(games)
+}
+
+/// List the regular files directly inside a save folder, skipping hidden files.
+/// Each file becomes one entry named after the file.
+pub(crate) fn flat_save_files(dir: &std::path::Path) -> anyhow::Result<Vec<crate::Game>> {
+    let mut games = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') || !entry.file_type()?.is_file() {
+            continue;
+        }
+        games.push(crate::Game {
+            name,
+            save_path: entry.path(),
+            files: None,
+        });
+    }
     Ok(games)
 }

@@ -6,6 +6,7 @@ pub mod crypto;
 pub mod integrity;
 
 use self::integrity::{ChecksumStatus, checksum_status, sidecar_path, write_checksum};
+use crate::Game;
 use crate::cli::Launcher;
 use crate::config::Config;
 use anyhow::{Context, Result, bail};
@@ -19,9 +20,9 @@ fn sanitize(name: &str) -> String {
     name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_")
 }
 
-/// Resolve a save target by exact game name, falling back to a raw title ID
-/// for launchers that use a title database.
-fn resolve_game_target(config: &Config, launcher: Launcher, game: &str) -> Result<PathBuf> {
+/// Resolve a save entry by exact game name, falling back to a raw title ID for
+/// launchers that use a title database.
+fn resolve_game(config: &Config, launcher: Launcher, game: &str) -> Result<Game> {
     let games = launcher.find_games(Some(config))?;
 
     games
@@ -42,19 +43,138 @@ fn resolve_game_target(config: &Config, launcher: Launcher, game: &str) -> Resul
                 None
             }
         })
-        .map(|g| g.save_path)
         .with_context(|| format!("Game '{}' not found for {}.", game, launcher))
+}
+
+/// Copy the named files from `dir` into a new temporary folder, so they can be
+/// archived or snapshotted without the rest of `dir`.
+fn stage_files(dir: &Path, names: &[String]) -> Result<tempfile::TempDir> {
+    let temp = tempfile::tempdir()?;
+    for name in names {
+        let from = dir.join(name);
+        if !from.is_file() {
+            bail!("Save file '{}' not found in {}...", name, dir.display());
+        }
+        fs::copy(&from, temp.path().join(name))?;
+    }
+    Ok(temp)
+}
+
+/// Restore an entry made of selected files. Only the files in the archive are
+/// written. Everything else in `target` is left alone.
+fn restore_selected_files(
+    config: &Config,
+    target: &Path,
+    zip_path: &Path,
+    backup_dir: &Path,
+) -> Result<()> {
+    fs::create_dir_all(target)
+        .with_context(|| format!("Failed to create directory: {}...", target.display()))?;
+    let parent = target
+        .parent()
+        .context("Invalid save path: no parent directory...")?;
+
+    // Stage beside the target, so the moves below stay on one filesystem.
+    let staging = tempfile::Builder::new()
+        .prefix(".pandora-restore-")
+        .tempdir_in(parent)
+        .context("Failed to create staging directory...")?;
+    let staged = staging.path().join("new");
+    unzip_file(zip_path, &staged)
+        .context("Failed to extract backup. Live saves were not modified...")?;
+
+    let names: Vec<String> = fs::read_dir(&staged)?
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().is_file())
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect();
+    if names.is_empty() {
+        bail!("Backup contains no save files...");
+    }
+
+    // Keep a copy of the files this restore is about to replace.
+    if config.backup.pre_restore_backup {
+        let existing: Vec<String> = names
+            .iter()
+            .filter(|n| target.join(n).is_file())
+            .cloned()
+            .collect();
+        if !existing.is_empty() {
+            let timestamp = Local::now().format("%Y%m%d_%H%M%S");
+            let safety_path = backup_dir.join(format!("auto_pre_restore_{}.zip", timestamp));
+            let snapshot = stage_files(target, &existing)?;
+            zip_dir_with_settings(snapshot.path(), &safety_path, &config.backup)?;
+        }
+    }
+
+    // Move each file into place. A file it replaces is first moved into the staging
+    // folder, so it can be put back if a later file fails.
+    let aside = staging.path().join("old");
+    fs::create_dir_all(&aside)?;
+    let mut replaced: Vec<String> = Vec::new();
+    let mut placed: Vec<String> = Vec::new();
+    let mut outcome: Result<()> = Ok(());
+    for name in &names {
+        if let Err(e) = place_file(target, &staged, &aside, name, &mut replaced, &mut placed) {
+            outcome = Err(e);
+            break;
+        }
+    }
+
+    if let Err(e) = outcome {
+        for name in &placed {
+            let _ = fs::remove_file(target.join(name));
+        }
+        for name in &replaced {
+            if let Err(rollback) = fs::rename(aside.join(name), target.join(name)) {
+                // Keep the staging folder so the previous files are not deleted.
+                let kept = staging.keep();
+                bail!(
+                    "Restore failed ({}) and rollback failed ({}). Previous files are preserved in {}...",
+                    e,
+                    rollback,
+                    kept.display()
+                );
+            }
+        }
+        return Err(e).context("Failed to restore save files. The previous files were put back...");
+    }
+
+    Ok(())
+}
+
+/// Move one restored file into `target`, first moving aside any file it replaces.
+fn place_file(
+    target: &Path,
+    staged: &Path,
+    aside: &Path,
+    name: &str,
+    replaced: &mut Vec<String>,
+    placed: &mut Vec<String>,
+) -> Result<()> {
+    let dest = target.join(name);
+    if dest.exists() {
+        fs::rename(&dest, aside.join(name))
+            .with_context(|| format!("Failed to move aside {}...", dest.display()))?;
+        replaced.push(name.to_string());
+    }
+    fs::rename(staged.join(name), &dest).with_context(|| {
+        format!(
+            "Failed to move restored file into place: {}...",
+            dest.display()
+        )
+    })?;
+    placed.push(name.to_string());
+    Ok(())
 }
 
 /// Return the directory used to store backups for a given launcher and game.
 ///
-/// Honors the `PANDORA_BACKUP_DIR` environment variable, then falls back to
-/// `config.paths.backup_dir` and finally the platform-specific data directory.
+/// Honors the `PANDORA_BACKUP_PATH` environment variable (or the older
+/// `PANDORA_BACKUP_DIR`), then falls back to `config.paths.backup_dir` and
+/// finally the platform-specific data directory.
 pub fn get_backup_dir(config: &Config, launcher: Launcher, game: &str) -> Result<PathBuf> {
-    let base = std::env::var("PANDORA_BACKUP_DIR")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
+    let base = crate::config::env_path(&["PANDORA_BACKUP_PATH", "PANDORA_BACKUP_DIR"])
         .or_else(|| config.paths.backup_dir.clone())
         .unwrap_or_else(|| {
             dirs::data_dir()
@@ -81,7 +201,8 @@ pub fn backup(
     keep_plaintext: bool,
     password: Option<&str>,
 ) -> Result<PathBuf> {
-    let target = resolve_game_target(config, launcher, game)?;
+    let entry = resolve_game(config, launcher, game)?;
+    let target = entry.save_path.clone();
 
     let timestamp = Local::now().format("%Y%m%d_%H%M%S");
     let (backup_dir, zip_name) = match output {
@@ -107,7 +228,10 @@ pub fn backup(
 
     let zip_file = backup_dir.join(zip_name);
 
-    if target.is_file() {
+    if let Some(files) = &entry.files {
+        let selected = stage_files(&target, files)?;
+        zip_dir_with_settings(selected.path(), &zip_file, &config.backup)?;
+    } else if target.is_file() {
         backup_single_file(&target, &zip_file, config.backup.compression_level)?;
     } else {
         zip_dir_with_settings(&target, &zip_file, &config.backup)?;
@@ -173,7 +297,8 @@ pub fn restore_with_report(
     decrypt: bool,
     password: Option<&str>,
 ) -> Result<RestoreReport> {
-    let target = resolve_game_target(config, launcher, game)?;
+    let entry = resolve_game(config, launcher, game)?;
+    let target = entry.save_path.clone();
 
     let backup_dir = get_backup_dir(config, launcher, game)?;
 
@@ -236,6 +361,11 @@ pub fn restore_with_report(
     } else {
         (backup_file.clone(), None)
     };
+
+    if entry.files.is_some() {
+        restore_selected_files(config, &target, &zip_path, &backup_dir)?;
+        return Ok(RestoreReport { checksum });
+    }
 
     let timestamp = Local::now().format("%Y%m%d_%H%M%S");
     let safety_path = backup_dir.join(format!("auto_pre_restore_{}.zip", timestamp));

@@ -1,6 +1,5 @@
 use crate::tui::app::App;
 use crate::tui::state::{Action, PopupMode, Screen};
-use crate::tui::theme;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -11,6 +10,7 @@ use ratatui::{
 
 impl App {
     pub fn draw(&mut self, frame: &mut Frame) {
+        let pal = self.config.ui.theme.palette();
         let chunks = Layout::default()
             .direction(Direction::Vertical)
             .margin(2)
@@ -24,7 +24,7 @@ impl App {
         let header = Paragraph::new("Pandora's Box")
             .style(
                 Style::default()
-                    .fg(theme::HIGHLIGHT)
+                    .fg(pal.highlight)
                     .add_modifier(Modifier::BOLD),
             )
             .alignment(Alignment::Center);
@@ -40,20 +40,20 @@ impl App {
             msg.clone()
         } else {
             match self.screen {
-                Screen::Launchers => "↑↓/jk: Navigate | Enter: Select | q: Quit".to_string(),
+                Screen::Launchers => "↑↓/jk: Navigate | Enter: Select | t: Theme | q: Quit".to_string(),
                 Screen::Games => {
-                    "↑↓/jk: Navigate | Enter: Actions | Esc: Back | q: Quit".to_string()
+                    "↑↓/jk: Navigate | Enter: Actions | t: Theme | Esc: Back | q: Quit".to_string()
                 }
                 Screen::Actions => {
-                    "1-3: Quick | ↑↓/jk: Navigate | Enter: Confirm | Esc/b: Back | q: Quit"
+                    "1-3: Quick | ↑↓/jk: Navigate | Enter: Confirm | t: Theme | Esc/b: Back | q: Quit"
                         .to_string()
                 }
             }
         };
 
         let footer_style = match self.message_type {
-            crate::tui::state::MessageType::Error => Style::default().fg(theme::ERROR),
-            _ => Style::default().fg(theme::TEXT),
+            crate::tui::state::MessageType::Error => Style::default().fg(pal.error),
+            _ => Style::default().fg(pal.text),
         };
 
         let footer = Paragraph::new(footer_text)
@@ -67,9 +67,10 @@ impl App {
     }
 
     fn draw_launchers(&mut self, frame: &mut Frame, area: Rect) {
+        let pal = self.config.ui.theme.palette();
         if self.launchers.is_empty() {
             let msg = Paragraph::new("No launchers with saves detected!\n\nMake sure you have:\n• Games installed in standard locations\n• Played at least once (save directories created)\n• Proper emulator configurations")
-                .style(Style::default().fg(theme::TEXT))
+                .style(Style::default().fg(pal.text))
                 .alignment(Alignment::Center);
             frame.render_widget(msg, area);
             return;
@@ -89,12 +90,12 @@ impl App {
                     .borders(Borders::ALL)
                     .border_type(BorderType::Rounded)
                     .title(format!(" Launchers ({}) ", self.launchers.len()))
-                    .border_style(Style::default().fg(theme::LAVENDER)),
+                    .border_style(Style::default().fg(pal.border)),
             )
             .highlight_style(
                 Style::default()
-                    .fg(theme::PINK)
-                    .bg(theme::CREAM)
+                    .fg(pal.accent)
+                    .bg(pal.highlight_bg)
                     .add_modifier(Modifier::BOLD),
             )
             .highlight_symbol("✦ ");
@@ -103,9 +104,10 @@ impl App {
     }
 
     fn draw_games(&mut self, frame: &mut Frame, area: Rect) {
+        let pal = self.config.ui.theme.palette();
         if self.games.is_empty() {
             let msg = Paragraph::new("No games found! ✨\nPress Esc or q to go back.")
-                .style(Style::default().fg(theme::TEXT))
+                .style(Style::default().fg(pal.text))
                 .alignment(Alignment::Center);
             frame.render_widget(msg, area);
             return;
@@ -125,12 +127,12 @@ impl App {
                     .borders(Borders::ALL)
                     .border_type(BorderType::Rounded)
                     .title(title)
-                    .border_style(Style::default().fg(theme::LAVENDER)),
+                    .border_style(Style::default().fg(pal.border)),
             )
             .highlight_style(
                 Style::default()
-                    .fg(theme::MINT)
-                    .bg(theme::CREAM)
+                    .fg(pal.accent_alt)
+                    .bg(pal.highlight_bg)
                     .add_modifier(Modifier::BOLD),
             )
             .highlight_symbol("✦ ");
@@ -139,6 +141,7 @@ impl App {
     }
 
     fn draw_actions(&self, frame: &mut Frame, area: Rect) {
+        let pal = self.config.ui.theme.palette();
         let game_name = if self.games.is_empty() {
             "Unknown"
         } else {
@@ -157,11 +160,11 @@ impl App {
             .map(|(i, (icon, desc, key))| {
                 let style = if i == self.selected_action {
                     Style::default()
-                        .fg(theme::CREAM)
-                        .bg(theme::PINK)
+                        .fg(pal.highlight_bg)
+                        .bg(pal.accent)
                         .add_modifier(Modifier::BOLD)
                 } else {
-                    Style::default().fg(theme::TEXT)
+                    Style::default().fg(pal.text)
                 };
                 ListItem::new(format!(" [{}] {} {} ", key, icon, desc)).style(style)
             })
@@ -173,7 +176,7 @@ impl App {
                     .borders(Borders::ALL)
                     .border_type(BorderType::Rounded)
                     .title(format!(" Actions ─ {} ", game_name))
-                    .border_style(Style::default().fg(theme::LAVENDER)),
+                    .border_style(Style::default().fg(pal.border)),
             )
             .highlight_symbol("✦ ");
 
@@ -181,6 +184,7 @@ impl App {
     }
 
     fn draw_popup(&mut self, frame: &mut Frame) {
+        let pal = self.config.ui.theme.palette();
         match &self.popup_mode {
             PopupMode::Encrypt | PopupMode::Decrypt => {
                 let encrypting = matches!(self.popup_mode, PopupMode::Encrypt);
@@ -203,57 +207,51 @@ impl App {
                 let hint = "[Enter] Confirm   [Esc] Cancel";
 
                 let body = Text::from(vec![
-                    Line::from(Span::styled(label, Style::default().fg(theme::TEXT))),
+                    Line::from(Span::styled(label, Style::default().fg(pal.text))),
                     Line::raw(""),
                     Line::from(Span::styled(
                         placeholder,
-                        Style::default()
-                            .fg(theme::PINK)
-                            .add_modifier(Modifier::BOLD),
+                        Style::default().fg(pal.accent).add_modifier(Modifier::BOLD),
                     )),
                     Line::raw(""),
-                    Line::from(Span::styled(hint, Style::default().fg(theme::LAVENDER))),
+                    Line::from(Span::styled(hint, Style::default().fg(pal.border))),
                 ]);
 
                 let popup_area = centered_fixed_rect(60, 12, frame.area());
-                self.render_popup_window(frame, popup_area, title, body, theme::PINK);
+                self.render_popup_window(frame, popup_area, title, body, pal.accent);
             }
             PopupMode::ConfirmEncrypt => {
                 let title = " 🔐 Encrypt Backup? ";
                 let body = Text::from(vec![
                     Line::from(Span::styled(
                         "Would you like to password-protect this backup?",
-                        Style::default().fg(theme::TEXT),
+                        Style::default().fg(pal.text),
                     )),
                     Line::raw(""),
                     Line::from(vec![
                         Span::styled(
                             "[y]",
                             Style::default()
-                                .fg(theme::SUCCESS)
+                                .fg(pal.success)
                                 .add_modifier(Modifier::BOLD),
                         ),
                         Span::raw(" Yes, encrypt "),
                         Span::styled(
                             "   [n/Enter]",
-                            Style::default()
-                                .fg(theme::LAVENDER)
-                                .add_modifier(Modifier::BOLD),
+                            Style::default().fg(pal.border).add_modifier(Modifier::BOLD),
                         ),
                         Span::raw(" No, skip encryption "),
                     ]),
                     Line::from(vec![
                         Span::styled(
                             "[Esc]",
-                            Style::default()
-                                .fg(theme::ERROR)
-                                .add_modifier(Modifier::BOLD),
+                            Style::default().fg(pal.error).add_modifier(Modifier::BOLD),
                         ),
                         Span::raw(" Cancel"),
                     ]),
                 ]);
                 let popup_area = centered_fixed_rect(62, 9, frame.area());
-                self.render_popup_window(frame, popup_area, title, body, theme::PINK);
+                self.render_popup_window(frame, popup_area, title, body, pal.accent);
             }
             PopupMode::Confirm { action } => {
                 let (title_line, description) = match action {
@@ -272,21 +270,19 @@ impl App {
                 };
 
                 let body = Text::from(vec![
-                    Line::from(Span::styled(description, Style::default().fg(theme::TEXT))),
+                    Line::from(Span::styled(description, Style::default().fg(pal.text))),
                     Line::raw(""),
                     Line::from(vec![
                         Span::styled(
                             "[Enter]",
                             Style::default()
-                                .fg(theme::SUCCESS)
+                                .fg(pal.success)
                                 .add_modifier(Modifier::BOLD),
                         ),
                         Span::raw(" Confirm   "),
                         Span::styled(
                             "[Esc]",
-                            Style::default()
-                                .fg(theme::ERROR)
-                                .add_modifier(Modifier::BOLD),
+                            Style::default().fg(pal.error).add_modifier(Modifier::BOLD),
                         ),
                         Span::raw(" Cancel"),
                     ]),
@@ -294,9 +290,9 @@ impl App {
 
                 let popup_area = centered_fixed_rect(58, 9, frame.area());
                 let color = if matches!(action, Action::Backup) {
-                    theme::MINT
+                    pal.accent_alt
                 } else {
-                    theme::ERROR
+                    pal.error
                 };
                 self.render_popup_window(frame, popup_area, title_line, body, color);
             }
@@ -316,11 +312,11 @@ impl App {
                     .map(|(i, entry)| {
                         let style = if i == self.selected_backup {
                             Style::default()
-                                .fg(theme::PINK)
-                                .bg(theme::CREAM)
+                                .fg(pal.accent)
+                                .bg(pal.highlight_bg)
                                 .add_modifier(Modifier::BOLD)
                         } else {
-                            Style::default().fg(theme::TEXT)
+                            Style::default().fg(pal.text)
                         };
                         let icon = if entry.encrypted { "🔒" } else { "📄" };
                         let text = format!(" {} {} ", icon, entry.id);
@@ -335,7 +331,7 @@ impl App {
                     .border_type(BorderType::Rounded)
                     .title(" 📋 Select Backup ")
                     .title_alignment(Alignment::Center)
-                    .border_style(Style::default().fg(theme::LAVENDER))
+                    .border_style(Style::default().fg(pal.border))
                     .padding(Padding::uniform(1));
 
                 let list = List::new(items).block(block).highlight_symbol("✦ ");
@@ -349,11 +345,7 @@ impl App {
                 } else {
                     " ✓ Success "
                 };
-                let color = if *is_error {
-                    theme::ERROR
-                } else {
-                    theme::SUCCESS
-                };
+                let color = if *is_error { pal.error } else { pal.success };
                 let body = Text::styled(message.as_str(), Style::default().fg(color));
                 let width = message
                     .lines()

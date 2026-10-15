@@ -12,6 +12,7 @@ use std::time::Duration;
 use super::state::{Action, MessageType, PopupMode, Screen};
 
 const LAUNCHER_CANDIDATES: &[(Launcher, &str)] = &[
+    (Launcher::Ares, "🦋 ares"),
     (Launcher::Azahar, "🌸 Azahar"),
     (Launcher::Cemu, "☕ Cemu"),
     (Launcher::Citra, "👻 Citra"),
@@ -19,15 +20,24 @@ const LAUNCHER_CANDIDATES: &[(Launcher, &str)] = &[
     (Launcher::Dolphin, "🐬 Dolphin"),
     (Launcher::Duckstation, "🦆 Duckstation"),
     (Launcher::Flycast, "🌀 Flycast"),
+    (Launcher::Lutris, "🍷 Lutris"),
+    (Launcher::Mame, "🏛️ MAME"),
+    (Launcher::Mednafen, "🧪 Mednafen"),
     (Launcher::MelonDS, "🍉 MelonDS"),
+    (Launcher::Mesen, "🧭 Mesen"),
     (Launcher::Mgba, "🕹️ mGBA"),
     (Launcher::Mupen64Plus, "🔺 Mupen64Plus"),
+    (Launcher::Nestopia, "🪾 Nestopia"),
     (Launcher::Pcsx2, "📀 PCSX2"),
     (Launcher::Ppsspp, "📱 PPSSPP"),
+    (Launcher::RetroArch, "🎛️ RetroArch"),
     (Launcher::Rpcs3, "🎮 RPCS3"),
+    (Launcher::SameBoy, "🟩 SameBoy"),
+    (Launcher::ScummVm, "🤠 ScummVM"),
     (Launcher::Shadps4, "🎬 ShadPS4"),
     (Launcher::Steam, "🚂 Steam"),
     (Launcher::Torzu, "🐟 Torzu"),
+    (Launcher::Vita3k, "⚡ Vita3K"),
     (Launcher::Xemu, "❎ Xemu"),
     (Launcher::Xenia, "🟩 Xenia"),
     (Launcher::Yuzu, "🍊 Yuzu"),
@@ -128,6 +138,10 @@ impl App {
                                 return Ok(());
                             }
 
+                            if key.code == KeyCode::Char('t') {
+                                self.cycle_theme();
+                            }
+
                             if key.code == KeyCode::Esc {
                                 if self.screen == Screen::Launchers {
                                     return Ok(());
@@ -139,6 +153,26 @@ impl App {
                     Event::Resize(_, _) => continue,
                     _ => {}
                 }
+            }
+        }
+    }
+
+    /// Switch to the next theme, save it to the config file, and confirm.
+    ///
+    /// A save failure is shown as an error, and the new theme still applies for
+    /// this session.
+    pub(crate) fn cycle_theme(&mut self) {
+        self.config.ui.theme = self.config.ui.theme.next();
+        let label = self.config.ui.theme.label();
+
+        match Config::save_theme(self.config.ui.theme) {
+            Ok(()) => {
+                self.message = Some(format!("Theme: {}", label));
+                self.message_type = MessageType::Info;
+            }
+            Err(e) => {
+                self.message = Some(format!("Theme: {} (not saved: {:#})", label, e));
+                self.message_type = MessageType::Error;
             }
         }
     }

@@ -35,6 +35,7 @@ impl Emulator for Citra {
             c
         };
 
+        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         let candidates = [dirs::home_dir().map(|h| h.join("Library/Application Support/Citra"))];
 
@@ -71,6 +72,7 @@ impl Emulator for Citra {
                                 games.push(Game {
                                     name: format!("3DS_{}_{}", &high_str[..8], &low_str[..8]),
                                     save_path: path.to_path_buf(),
+                                    files: None,
                                 });
                             }
                         }
@@ -85,6 +87,7 @@ impl Emulator for Citra {
                 games.push(Game {
                     name: "3DS_SDMC".to_string(),
                     save_path: sdmc,
+                    files: None,
                 });
             }
         }
@@ -94,6 +97,7 @@ impl Emulator for Citra {
             games.push(Game {
                 name: "3DS_NAND".to_string(),
                 save_path: nand,
+                files: None,
             });
         }
 
@@ -112,6 +116,7 @@ impl Emulator for Citra {
                     games.push(Game {
                         name: format!("State_{}", stem),
                         save_path: entry.path(),
+                        files: None,
                     });
                 }
             }
@@ -119,6 +124,7 @@ impl Emulator for Citra {
                 games.push(Game {
                     name: "States".to_string(),
                     save_path: states,
+                    files: None,
                 });
             }
         }

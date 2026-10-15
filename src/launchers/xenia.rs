@@ -57,6 +57,7 @@ impl Emulator for Xenia {
                     games.push(Game {
                         name: format!("X360_{}", title_id),
                         save_path: entry.path(),
+                        files: None,
                     });
                 }
             }
@@ -72,6 +73,7 @@ impl Emulator for Xenia {
                 games.push(Game {
                     name: name.to_string(),
                     save_path: p,
+                    files: None,
                 });
             }
         }

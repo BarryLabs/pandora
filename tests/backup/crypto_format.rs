@@ -34,7 +34,7 @@ fn write_legacy_file(dst: &Path, password: &str, s: &EncryptionSettings) {
 
     let cipher = ChaCha20Poly1305::new_from_slice(&key).unwrap();
     let ciphertext = cipher
-        .encrypt(Nonce::from_slice(&nonce), PLAINTEXT)
+        .encrypt(&Nonce::try_from(&nonce[..]).unwrap(), PLAINTEXT)
         .unwrap();
 
     let mut out = Vec::new();

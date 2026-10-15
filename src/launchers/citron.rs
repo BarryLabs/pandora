@@ -34,6 +34,7 @@ impl Emulator for Citron {
             c
         };
 
+        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         let candidates = [dirs::home_dir().map(|h| h.join("Library/Application Support/Citron"))];
 
@@ -67,6 +68,7 @@ impl Emulator for Citron {
                     games.push(Game {
                         name: display_name,
                         save_path: entry.path(),
+                        files: None,
                     });
                 }
             }

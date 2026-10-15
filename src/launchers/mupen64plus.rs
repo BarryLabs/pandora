@@ -44,6 +44,7 @@ impl Emulator for Mupen64Plus {
             c
         };
 
+        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         let candidates =
             [dirs::home_dir().map(|h| h.join("Library/Application Support/Mupen64Plus"))];
@@ -75,6 +76,7 @@ impl Emulator for Mupen64Plus {
                 games.push(Game {
                     name: name.to_string(),
                     save_path: p,
+                    files: None,
                 });
             }
         }
