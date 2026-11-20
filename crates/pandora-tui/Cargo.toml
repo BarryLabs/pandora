@@ -1,0 +1,35 @@
+[package]
+name = "pandora-tui"
+description = "Pandora's Box"
+readme = "README.md"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lib]
+name = "pandora_tui"
+path = "src/lib.rs"
+
+[[bin]]
+name = "pandora-tui"
+path = "src/main.rs"
+
+[dependencies]
+pandora-core.workspace = true
+anyhow.workspace = true
+crossterm.workspace = true
+ratatui.workspace = true
+serde.workspace = true
+unicode-width.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

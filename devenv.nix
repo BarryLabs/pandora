@@ -34,8 +34,15 @@ in {
     '';
 
     # Release build: Linux (static musl) and Windows (MSVC) everywhere, plus
-    # macOS (Intel and Apple Silicon) when run on a Mac. Archives and SHA256SUMS
-    # are written to dist/.
+    # macOS (Intel and Apple Silicon) when run on a Mac.
+    #
+    # Every component is packaged on its own, so a user can download only the
+    # command line interface, only the terminal interface, or both:
+    #
+    #   pandora-v<version>-<platform>.<ext>      the command line interface
+    #   pandora-tui-v<version>-<platform>.<ext>  the terminal interface
+    #
+    # Archives and SHA256SUMS are written to dist/.
     release-build.exec = ''
       set -euo pipefail
 
@@ -53,15 +60,20 @@ in {
       require cargo-zigbuild
       require cargo-xwin
 
-      VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+      # The version lives in [workspace.package]; ask cargo for it so there is
+      # one place to change it.
+      VERSION=$(cargo pkgid -p pandora-core | sed 's/.*[#@]//')
       DIST="dist"
       rm -rf "$DIST"
       mkdir -p "$DIST"
 
-      # package <platform> <binary> <tar|zip> <binary file name>
+      # package <component> <platform> <binary> <tar|zip> <binary file name>
+      #
+      # The component is the name of the archive, the binary is the file that
+      # was built.
       package() {
-          local platform=$1 binary=$2 format=$3 exe=$4
-          local name="pandora-v''${VERSION}-''${platform}"
+          local component=$1 platform=$2 binary=$3 format=$4 exe=$5
+          local name="$component-v''${VERSION}-''${platform}"
           local stage="$DIST/$name"
 
           mkdir -p "$stage"
@@ -78,25 +90,43 @@ in {
           echo "packaged $name"
       }
 
+      # Build both binaries for one target and package them.
+      package_all() {
+          local platform=$1 target=$2 format=$3 exe_suffix=$4
+
+          cargo build --release --target "$target" -p pandora-cli -p pandora-tui
+
+          package pandora "$platform" \
+              "target/$target/release/pandora$exe_suffix" "$format" "pandora$exe_suffix"
+          package pandora-tui "$platform" \
+              "target/$target/release/pandora-tui$exe_suffix" "$format" "pandora-tui$exe_suffix"
+      }
+
       echo "==> Linux x86_64 (static musl, runs on any distro)"
-      cargo zigbuild --target x86_64-unknown-linux-musl --release
-      package linux-x86_64-musl target/x86_64-unknown-linux-musl/release/pandora tar pandora
+      cargo zigbuild --target x86_64-unknown-linux-musl --release -p pandora-cli -p pandora-tui
+      package pandora linux-x86_64-musl \
+          target/x86_64-unknown-linux-musl/release/pandora tar pandora
+      package pandora-tui linux-x86_64-musl \
+          target/x86_64-unknown-linux-musl/release/pandora-tui tar pandora-tui
 
       echo "==> Windows x86_64 (MSVC)"
-      XWIN_ACCEPT_LICENSE=YES cargo xwin build --target x86_64-pc-windows-msvc --release
-      package windows-x86_64 target/x86_64-pc-windows-msvc/release/pandora.exe zip pandora.exe
+      XWIN_ACCEPT_LICENSE=YES cargo xwin build --target x86_64-pc-windows-msvc --release \
+          -p pandora-cli -p pandora-tui
+      package pandora windows-x86_64 \
+          target/x86_64-pc-windows-msvc/release/pandora.exe zip pandora.exe
+      package pandora-tui windows-x86_64 \
+          target/x86_64-pc-windows-msvc/release/pandora-tui.exe zip pandora-tui.exe
 
       if [ "$(uname -s)" = "Darwin" ]; then
           for arch in x86_64 aarch64; do
               echo "==> macOS $arch"
-              cargo build --release --target "$arch-apple-darwin"
-              package "macos-$arch" "target/$arch-apple-darwin/release/pandora" tar pandora
+              package_all "macos-$arch" "$arch-apple-darwin" tar ""
           done
       else
           echo "==> Skipping macOS: Apple targets need a macOS host."
       fi
 
-      (cd "$DIST" && sha256sum pandora-v* > SHA256SUMS)
+      (cd "$DIST" && sha256sum pandora-v* pandora-tui-v* > SHA256SUMS)
       echo "==> Done. Artifacts in $DIST/:"
       ls -1 "$DIST"
     '';

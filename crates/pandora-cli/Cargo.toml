@@ -1,0 +1,31 @@
+[package]
+name = "pandora-cli"
+description = "Pandora's Box"
+readme = "README.md"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[[bin]]
+name = "pandora"
+path = "src/main.rs"
+
+[dependencies]
+pandora-core.workspace = true
+anstyle.workspace = true
+zeroize.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+dirs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

@@ -1,111 +1,233 @@
-# CLI Usage
+# Use
 
-## Global behavior
+Everything Pandora can do, in one place.
 
-All commands load the config file automatically and operate on the configured `backup_dir` unless you override it.
+```sh
+pandora <command> [options]
+```
 
-## Commands
+Run `pandora --help` to see the commands, and `pandora <command> --help` for the
+options of one command.
 
-### `pandora init`
+## The options that apply to everything
 
-Create an example config file if one does not already exist.
+| Option | What it does |
+|--------|--------------|
+| `--config <path>` | Use a different settings file |
+| `--backup-dir <path>` | Keep the backups here |
+| `-y`, `--yes` | Say yes to everything, so nothing asks |
+| `--no-color` | Do not use colour |
+
+## The commands
 
 ### `pandora list [launcher]`
 
-List detected save sources.
+Shows what Pandora found.
 
-```bash
-pandora list                   # all launchers with valid paths
-pandora list yuzu            # individual games/saves for one launcher
-pandora list yuzu --format json
-pandora list --quiet
+```sh
+pandora list              # every launcher, and where its saves are
+pandora list steam        # every Steam game with saves
 ```
 
 ### `pandora backup <launcher> [game]`
 
-Back up a game's saves.
+Makes a backup.
 
-```bash
-pandora backup yuzu
-pandora backup yuzu "Breath of the Wild [0100000000010000]"
-pandora backup yuzu 0100000000010000   # raw title ID works if no title DB entry maps it
-pandora backup yuzu --all
-pandora backup yuzu --output /path/to/archive.zip
-pandora backup yuzu --encrypt
-pandora backup yuzu --encrypt --keep-plaintext
+```sh
+pandora backup steam "Hades"            # one game
+pandora backup steam                    # asks which game
+pandora backup steam --all              # every game, without asking
+pandora backup steam --all --only-outdated  # only the games that changed
+pandora backup steam --all --since 7d   # only the games changed this week
 ```
 
-When no game name is given and stdout is a terminal, Pandora lists the available games and prompts you.
+| Option | What it does |
+|---------|--------------|
+| `-e`, `--encrypt` | Lock the backup with a password |
+| `-k`, `--keep-plaintext` | Keep the unlocked copy too. Only for a locked backup |
+| `-o`, `--output <path>` | Write the backup somewhere else |
+| `-a`, `--all` | Every game, without asking |
+| `--since <days>` | Only the games whose saves changed in the last few days |
+| `--only-outdated` | Only the games that changed since their last backup |
 
-### `pandora restore <launcher> <game> [backup_id]`
-
-Restore a backup to the live save location.
-
-```bash
-pandora restore yuzu "Breath of the Wild [0100000000010000]"
-pandora restore yuzu 0100000000010000  # raw title ID works if no title DB entry maps it
-pandora restore yuzu 0100000000010000 20240115_120000
-pandora restore yuzu 0100000000010000 --force
-pandora restore yuzu 0100000000010000 --decrypt
-pandora restore yuzu 0100000000010000 --dry-run
-```
-
-Restore always creates a pre-restore safety backup unless `backup.pre_restore_backup` is disabled.
+Every backup is named after the time it was made, so `20240115_120000` is the
+one from the fifteenth of January. If two backups are made in the same second,
+the second one gets a number added, so neither is lost.
 
 ### `pandora backups <launcher> [game]`
 
-List existing backups with timestamps and sizes.
+Lists the backups of a game, or of every game of a launcher.
 
-```bash
-pandora backups yuzu
-pandora backups yuzu --format json
+```sh
+pandora backups steam
+pandora backups steam "Hades"
 ```
+
+### `pandora restore <launcher> <game> [backup_id]`
+
+Puts a backup back.
+
+```sh
+pandora restore steam "Hades"                     # the newest backup
+pandora restore steam "Hades" 20240115_120000     # a specific one
+pandora restore steam "Hades" --dry-run           # show what would happen
+pandora restore steam "Hades" --to ~/saves        # put it somewhere else
+```
+
+| Option | What it does |
+|---------|--------------|
+| `-f`, `--force` | Do it without asking |
+| `--dry-run` | Show what would happen, and change nothing |
+| `--decrypt` | The backup is locked with a password |
+| `--to <path>` | Put the saves here, instead of where they belong |
+
+Pandora always keeps a copy of your current saves before it overwrites them, so
+a restore you did not mean to do can be undone.
+
+The game does not have to be installed. Every backup says where its saves
+were, so a backup can be put back on a new machine.
 
 ### `pandora delete <launcher> <game> <backup_id>`
 
-Delete a specific backup.
+Removes one backup.
+
+```sh
+pandora delete steam "Hades" 20240115_120000
+```
 
 ### `pandora prune [launcher] [game]`
 
-Remove old backups, keeping the number configured by `backup.retention_count`.
+Removes old backups, keeping the newest few.
 
-```bash
-pandora prune          # all games in all launchers
-pandora prune yuzu     # all yuzu games
-pandora prune yuzu 0100000000010000
-pandora prune --dry-run
-pandora prune --dry-run --format json
+How many to keep is set by `retention_count` in the settings file.
+
+```sh
+pandora prune                    # everything
+pandora prune steam "Hades"      # one game
+pandora prune --dry-run          # show what would go, and remove nothing
 ```
 
-### `pandora config --show`
+Backups of games that are no longer installed are pruned too.
 
-Print the active config path and contents.
+### `pandora verify [launcher] [game]`
+
+Checks every backup against its checksum, without changing anything.
+
+```sh
+pandora verify                   # every backup
+pandora verify steam "Hades"     # one game
+```
+
+The exit code is `3` when a backup is broken, so a script can react.
+
+Checksums are stored next to the backup, so they detect accidental corruption
+but do not prove that a plaintext backup has not been deliberately changed.
+An encrypted backup is authenticated by its encryption format and provides a
+stronger integrity guarantee.
+
+### `pandora diff <launcher> <game>`
+
+Shows what changed since the last backup.
+
+```sh
+pandora diff steam "Hades"
+```
+
+```
+steam / Hades
+  ~ remote/saves/1.dat (changed)
+  + remote/saves/2.dat (new)
+  - remote/saves/3.dat (gone)
+```
+
+The comparison is by name and size. The files are not read, so it stays quick
+even for a large save folder, and it gives the same answer on a machine in
+another time zone.
+
+### `pandora export <file>` and `pandora import <file>`
+
+Packs every backup into one file, so it can be moved to another machine, and
+brings them back in.
+
+```sh
+pandora export ~/pandora-backups.zip
+pandora import ~/pandora-backups.zip
+```
+
+Files that are already there are left alone when importing.
+
+Pandora limits the size of an archive it will extract: an archive may contain
+at most 100,000 entries, a single entry may expand to at most 4 GiB, and the
+whole archive may expand to at most 16 GiB. These limits reduce the risk that
+a malicious or damaged backup fills the disk.
+
+A save directory may itself be a symlink, and Pandora follows it. Symlinks inside
+the save directory are included when their target remains inside the same
+backup root. A symlink that points outside the root is skipped, and Pandora
+prints a warning naming the path that was left out.
 
 ### `pandora status`
 
-Show how many games and backups were found, plus how many saves are newer than their latest backup.
+A quick summary of your games, your backups, and which saves have changed since
+the last backup.
 
-```bash
-pandora status
+### `pandora config`
+
+Shows where the settings file is and what is in it.
+
+```sh
+pandora config          # the path and a summary
+pandora config --show   # the whole file
+```
+
+Settings can also be changed without opening an editor:
+
+```sh
+pandora config set backup.retention_count 5
+pandora config get backup.retention_count
+pandora config unset backup.retention_count
+```
+
+The name is the path to the setting, such as `backup.retention_count` or
+`paths.steam`. The value is read as a TOML value, so `5`, `true` and
+`"somewhere"` all work.
+
+### `pandora init`
+
+Writes a starter settings file, so you have something to edit.
+
+## For scripts
+
+The commands that print lists can print JSON instead:
+
+```sh
+pandora list steam --format json
+pandora backups steam --format json
 pandora status --format json
+pandora prune --dry-run --format json
+pandora verify --format json
+pandora diff steam "Hades" --format json
 ```
 
-### `pandora tui`
+`--quiet` hides the extra messages, so the output is only the data.
 
-Launch the interactive terminal UI. See [TUI](./tui.md).
+The exit codes are:
 
-## Output formats
+| Code | What it means |
+|------|---------------|
+| `0` | Everything went well |
+| `1` | Something went wrong |
+| `2` | Something was not found |
+| `3` | A backup is broken |
 
-`list`, `backups`, `status`, and `prune --dry-run` support `--format json` and `--quiet` for scripted use:
+## Passwords
 
-```bash
-pandora list yuzu --format json | jq '.[].name'
-pandora backups steam --format json --quiet
-pandora status --format json | jq '.[] | select(.outdated > 0)'
+When a backup is locked, Pandora asks for the password when it needs it. To
+avoid typing it in scripts, set it in the environment:
+
+```sh
+export PANDORA_PASSWORD="your password"
 ```
 
-## Encryption
-
-Encrypted backups use ChaCha20-Poly1305 with a key derived from your password via Argon2id. A `.zip.enc` file is produced.
-
-You can set `PANDORA_PASSWORD` to skip the interactive password prompt. Make sure it is non-empty.
+This is convenient but not very safe, because it stays in your shell history
+and can be seen by other programs. On a shared machine, type it in instead.

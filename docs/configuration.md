@@ -1,110 +1,153 @@
-# Configuration
+# Configure
 
-Pandora looks for a config file in this order:
+Pandora works out where your saves are on its own. You only need the settings
+file when it gets something wrong, or when you want to change how backups work.
 
-1. The path in the `PANDORA_CONFIG_PATH` environment variable.
-2. The platform-specific config directory, e.g.:
-   - Linux: `~/.config/pandora/config.toml`
-   - macOS: `~/Library/Application Support/pandora/config.toml`
-   - Windows: `%APPDATA%\pandora\config.toml`
+## The settings file
 
-## Creating a config
+It lives at:
 
-```bash
-pandora init
-```
+| | |
+|---|---|
+| Linux | `~/.config/pandora/config.toml` |
+| macOS | `~/Library/Application Support/pandora/config.toml` |
+| Windows | `%APPDATA%\pandora\config.toml` |
+| The BSDs | `~/.config/pandora/config.toml` |
 
-This writes a starter `config.toml`.
+Run `pandora config` to see the path on your machine, and `pandora init` to write
+a starter file.
 
-## Example config
+## An example
 
 ```toml
+# Where the saves are, if Pandora cannot find them on its own.
 [paths]
-# Override default save-data discovery for any launcher.
-yuzu = "/home/me/.local/share/yuzu"
 steam = "/home/me/.local/share/Steam"
+xemu = "/home/me/games/xemu"
 backup_dir = "/home/me/backups/pandora"
 
+# How backups are made.
 [backup]
 compression_level = 6
 pre_restore_backup = true
 retention_count = 5
 exclude_patterns = ["*.tmp", "cache"]
-steam_mode = "saves"   # or "installs"
+default_encrypt = false
+keep_plaintext = false
+steam_mode = "saves"
 
+# How strong the password protection is.
 [encryption]
-# Argon2 parameters used when deriving encryption keys.
 argon_memory = 65536
 argon_iterations = 3
 
+# How the terminal interface looks and behaves.
 [ui]
+theme = "pastel"
 assume = false
-theme = "pastel"   # or "dracula", "catppuccin-mocha"
 ```
 
-## Theme
+Every setting is optional. Leave out what you do not need.
 
-The TUI has three themes: `pastel` (the default), `dracula`, and `catppuccin-mocha`. Press `t` in the TUI to switch to the next one. The choice is saved to `ui.theme` in the config file.
+## `[saves]`
 
-When the theme is saved, only `ui.theme` changes. Other keys in the file are kept, but comments and formatting are not, because the file is rewritten from its parsed contents.
+Sometimes a game keeps its saves somewhere Pandora does not look. The `saves`
+setting says where they are.
 
-## Environment variable overrides
+| Setting | What it does |
+|---------|--------------|
+| `saves` | A folder of saves, for each game that needs one |
 
-Each launcher path can be overridden with an environment variable:
+The key is the launcher and the name of the game, such as
+`lutris:Escape from Tarkov`:
 
-| Launcher   | Variable            |
-|------------|---------------------|
-| ares       | `ARES_PATH`         |
-| Azahar     | `AZAHAR_PATH`       |
-| Cemu       | `CEMU_PATH`         |
-| Citra      | `CITRA_PATH`        |
-| Citron     | `CITRON_PATH`       |
-| Dolphin    | `DOLPHIN_PATH`      |
-| DuckStation| `DUCKSTATION_PATH`  |
-| Flycast    | `FLYCAST_PATH`      |
-| Lutris     | `LUTRIS_PATH`       |
-| MAME       | `MAME_PATH`         |
-| Mednafen   | `MEDNAFEN_PATH`     |
-| melonDS    | `MELONDS_PATH`      |
-| Mesen      | `MESEN_PATH`        |
-| mGBA       | `MGBA_PATH`         |
-| Mupen64Plus| `MUPEN64PLUS_PATH`  |
-| Nestopia   | `NESTOPIA_PATH`     |
-| PCSX2      | `PCSX2_PATH`        |
-| PPSSPP     | `PPSSPP_PATH`       |
-| RetroArch  | `RETROARCH_PATH`    |
-| RPCS3      | `RPCS3_PATH`        |
-| SameBoy    | `SAMEBOY_PATH`      |
-| ScummVM    | `SCUMMVM_PATH`      |
-| shadPS4    | `SHADPS4_PATH`      |
-| Steam      | `STEAM_PATH`        |
-| Torzu      | `TORZU_PATH`        |
-| Vita3K     | `VITA3K_PATH`       |
-| Xemu       | `XEMU_PATH`         |
-| Xenia      | `XENIA_PATH`        |
-| Yuzu       | `YUZU_PATH`         |
+```toml
+[saves]
+"lutris:Escape from Tarkov" = "/home/me/Games/tarkov/drive_c/users/steamuser/AppData/LocalLow/Battlestate Games/Escape from Tarkov"
+```
 
-For RetroArch, point the path at the config directory (the one containing `retroarch.cfg`), not at the saves folder. Pandora reads the saves location from that file.
+A setting like this does two things. It points Pandora at the saves of a game
+it already found, and it adds a game it knows nothing about, so a game that is
+not installed can still be restored.
 
-### Naming rules
+The setting can be changed from the command line as well:
 
-- `<LAUNCHER>_PATH` (for example `MELONDS_PATH`) overrides one launcher's save location.
-- `PANDORA_*_PATH` overrides a Pandora-wide path:
-  - `PANDORA_CONFIG_PATH`: the config file (see the top of this page).
-  - `PANDORA_BACKUP_PATH`: the backup folder, overriding `paths.backup_dir`.
-- `STEAM_LIBRARY_PATH` adds one extra Steam library to scan.
-- `PANDORA_PASSWORD` supplies the encryption password. It is a secret, not a path.
+```sh
+pandora config set "saves.lutris:Escape from Tarkov" "/home/me/Games/tarkov/..."
+```
 
-Older names still work as fallbacks: `PANDORA_CONFIG`, `PANDORA_BACKUP_DIR`, and `STEAM_LIBRARY`. If both names are set, the newer one wins.
+## `[paths]`
 
-Environment variables named after upstream tools (such as `MEDNAFEN_HOME` or `SCUMMVM_SAVEPATH`) are not read. Use the Pandora names above.
+Each launcher has its own setting, named after it: `steam`, `retroarch`,
+`dolphin`, `cemu`, `yuzu`, and so on. Point it at the folder that holds the
+saves.
 
-## Title database
+`backup_dir` is where the backups go.
 
-GameCube and Wii titles (used by Dolphin) can come from GameTDB's `wiitdb.xml`. Download it from <https://www.gametdb.com/wiitdb.zip>, unzip `wiitdb.xml`, and place it next to `config.toml`. Pandora reads it when you list Dolphin saves, and does not ship or redistribute it. `pandora config` shows whether it was found and where Pandora looks for it. Keys in `titles.toml` for Dolphin (`dolphin:<code>`) take priority over GameTDB.
-Launchers that use technical IDs (Yuzu, Citron, Torzu, Steam, and Dolphin) can display friendly game names if you provide a title database. Names are looked up with the launcher's key: Steam app IDs use `steam:<id>`, and Dolphin game codes use `dolphin:<code>` (for example `dolphin:gzle`).
+There is a quicker way for one launcher: an environment variable named after
+it, such as `STEAM_PATH` or `RETROARCH_PATH`.
 
-Create `titles.toml` or `titles.json` next to your `config.toml`:
+## `[backup]`
+
+| Setting | Default | What it does |
+|---------|---------|--------------|
+| `compression_level` | `6` | How hard the archive is squeezed, from `1` (fastest) to `9` (smallest). `0` stores the files as they are. Lower values are much faster for a little more space |
+| `pre_restore_backup` | `true` | Keep a copy of your saves before a restore overwrites them |
+| `retention_count` | none | How many backups to keep. `pandora prune` removes the rest. Without this, `pandora prune` does nothing |
+| `exclude_patterns` | `[]` | Files to leave out of backups |
+
+`default_encrypt` and `keep_plaintext` are the defaults for every backup. The
+`--encrypt` and `--keep-plaintext` flags of `pandora backup` turn them on for
+one run. The unlocked copy is only kept when the backup is locked, so
+`keep_plaintext` does nothing on its own.
+| `default_encrypt` | `false` | Lock every backup with a password |
+| `keep_plaintext` | `false` | Keep the unlocked copy of a locked backup |
+| `steam_mode` | `"saves"` | What to back up for Steam. `"saves"` or `"installs"` |
+
+### Exclude patterns
+
+A pattern without wildcards matches any path containing that text. A pattern
+with `*` or `?` is a glob: `*` matches any run of characters, `?` matches
+exactly one.
+
+Patterns are matched against the path *inside* the save folder, so a pattern
+never matches a parent folder by accident. Excluding a folder also excludes
+everything inside it.
+
+```toml
+exclude_patterns = ["*.tmp", "cache", "log?.txt"]
+```
+
+## `[encryption]`
+
+| Setting | Default | What it does |
+|---------|---------|--------------|
+| `argon_memory` | `65536` | Memory used to derive the key, in KiB |
+| `argon_iterations` | `3` | How many times to repeat the work |
+
+Higher numbers make the password harder to guess, and backups slower to make.
+The values are stored inside each backup, so changing them does not stop you
+reading older backups.
+
+## `[ui]`
+
+| Setting | Default | What it does |
+|---------|---------|--------------|
+| `theme` | `"pastel"` | The colours. Also `"dracula"` or `"catppuccin-mocha"` |
+| `assume` | `false` | Skip the confirmation before restoring |
+| `no_color` | `false` | Do not use colour in the terminal interface |
+| `last_launcher` | none | The launcher the terminal interface opens at |
+| `last_game` | none | The game the terminal interface opens at |
+
+`last_launcher` and `last_game` are written by the terminal interface, so
+there is no need to set them by hand.
+
+## Giving games nicer names
+
+Some launchers call their games by ID instead of by name. Pandora can use a
+file you write to fix that.
+
+Put `titles.toml` or `titles.json` next to your settings file:
 
 ```toml
 [titles]
@@ -113,4 +156,22 @@ Create `titles.toml` or `titles.json` next to your `config.toml`:
 "dolphin:gzle" = "The Legend of Zelda: The Wind Waker"
 ```
 
-Keys are lowercase: `<launcher>:<id>`.
+The key is the launcher, then the ID, in lower case.
+
+## GameCube and Wii names
+
+Pandora can also read names from GameTDB. Download `wiitdb.xml` from
+<https://www.gametdb.com/wiitdb.zip> and put it next to your settings file.
+
+Names you write in `titles.toml` win over GameTDB.
+
+## Environment variables
+
+| Variable | What it does |
+|----------|--------------|
+| `PANDORA_CONFIG_PATH` | Use this settings file instead of the usual one |
+| `PANDORA_BACKUP_PATH` | Keep the backups here |
+| `PANDORA_PASSWORD` | Use this password instead of asking |
+| `<LAUNCHER>_PATH` | Find this launcher's saves here |
+
+For example, `STEAM_PATH` or `RETROARCH_PATH`.

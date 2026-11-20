@@ -1,0 +1,36 @@
+[package]
+name = "pandora-gui"
+description = "Pandora's Box"
+readme = "README.md"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lib]
+name = "pandora_gui"
+path = "src/lib.rs"
+
+[[bin]]
+name = "pandora-gui"
+path = "src/main.rs"
+
+[dependencies]
+pandora-core.workspace = true
+anyhow.workspace = true
+eframe = "0.37.0"
+egui = "0.37.0"
+# Wipes the password from memory once it has been used.
+zeroize.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

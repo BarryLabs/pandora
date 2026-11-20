@@ -1,110 +1,235 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+## 0.8.0
 
-## [Unreleased]
+The first release of the new Pandora.
 
-## [0.7.0] - 2026-10-14
+### New
+
+- **Pandora is on crates.io.** Install the parts you want:
+  - `cargo install pandora-cli` gives you the command line.
+  - `cargo install pandora-tui` gives you the terminal interface.
+  - `cargo install pandora-cli --no-default-features` gives you the command
+    line without the terminal libraries.
+
+  The `pandora` name was taken on crates.io by an unrelated project, so the
+  packages are called `pandora-cli`, `pandora-tui` and `pandora-core`. The
+  commands they install are still `pandora` and `pandora-tui`.
+
+- **The project is split into three crates.** `pandora-core` does all the work
+  and has no interface in it, so any interface can be built on top of it.
+
+- **One archive per part on the releases page.** Download just the command
+  line, just the terminal interface, or both.
+
+- **An install script.** It works out your system and puts the binaries in
+  `~/.local/bin`:
+  ```sh
+  curl -fsSL https://codeberg.org/BarryLabs/pandora/raw/branch/main/install.sh | sh
+  ```
+
+- **Tests and builds now run on every push.**
+
+- **There is a window now.** `pandora-gui` is the beginning of the graphical
+  interface. It finds your games, shows what is backed up, and it sleeps when
+  it has nothing to do, so it never takes resources from the machine it runs
+  on. See [gui.md](gui.md).
+
+- **`pandora gui` starts the window**, the same way `pandora tui` starts the
+  terminal interface. Both start the separate program, so the three packages
+  stay apart and the command line stays small.
+
+- **Three shapes of the interface**: an overview, a library of cards, and a
+  dense table.
+
+- **Every backup says what is inside it.** A small `pandora.json` file is
+  written inside the archive, saying which game it belongs to and where its
+  saves were. A locked backup keeps its manifest locked too.
+
+- **A backup can be restored when the game is not installed.** The manifest
+  says where the saves were, so a backup can be put back on a new machine.
+
+- **`pandora verify` checks the backups.** Every archive is checked against its
+  checksum, without changing anything. The exit code is `3` when one is broken.
+
+- **`pandora diff` says what changed** since the last backup.
+
+- **`pandora export` and `pandora import`** pack every backup into one file, so
+  it can be moved to another machine.
+
+- **`pandora config set`, `get` and `unset`** change a setting without opening
+  an editor.
+
+- **The settings can say where a game's saves are.** The `saves` setting points
+  Pandora at the folder that holds them, for the games it cannot work out on
+  its own:
+
+  ```toml
+  [saves]
+  "lutris:Escape from Tarkov" = "/home/me/Games/tarkov/drive_c/users/steamuser/AppData/LocalLow/Battlestate Games/Escape from Tarkov"
+  ```
+
+  It also adds a game Pandora knows nothing about, so a game that is not
+  installed can still be restored.
+
+- **`pandora backup --since` and `--only-outdated`** back up only the games
+  that changed.
+
+- **`pandora restore --to`** puts the saves somewhere else, which is useful
+  when moving them.
+
+- **The command line has global options**: `--config`, `--backup-dir`, `--yes`
+  and `--no-color`.
+
+- **The command line has exit codes**: `2` for something not found, `3` for a
+  broken backup.
+
+- **The terminal interface has an overview** of your games, backups and
+  changes. It shows how much of your library is covered, lists the games that
+  need a backup or that changed, and takes you straight to the one you pick.
+
+- **The terminal interface searches as you type**, and shows the games that
+  have backups but are not installed.
+
+- **The terminal interface shows a spinner** while a backup or a restore is
+  going on, instead of freezing.
+
+- **A backup deleted in the terminal interface can be put back**, with `u`.
+
+- **The terminal interface remembers where you were** and opens there next
+  time.
+
+- **The terminal interface can run without colour**, with `ui.no_color`.
+
+### Changed
+
+- **Encrypted backups are written without ever creating a plaintext copy.**
+  The archive is locked as it is made. Before, a full unlocked zip was written
+  to disk first, then locked and deleted, so the saves sat unlocked on the
+  disk during the backup and after a crash.
+
+- **New backups are compressed with zstd, not deflate.** On a real 1.7 GB tree,
+  the default level gives the same size and speed as before. A lower level
+  (`compression_level = 3`) is about 2.6 times faster for about 7 percent more
+  size. Backups made by earlier versions still restore.
+
+  **Backups made by 0.8.0 use zstd, which older versions of Pandora cannot
+  read.** Older backups still open fine in 0.8.0.
+
+- **Locked backups use a new format.** They are now written in small pieces,
+  so locking a backup never needs a lot of memory, however big it is.
+
+  **This means backups made by 0.8.0 cannot be opened by older versions of
+  Pandora.** Backups made by older versions still open fine in 0.8.0.
+
+- Exclude patterns now work as written. Before, a pattern like `*.tmp` or
+  `cache*` never matched anything.
+
+- Patterns are matched against the path inside the save folder, so a pattern
+  no longer matches a parent folder by accident.
+
+- A save file that is a symlink is now backed up, instead of being skipped.
+
+- Steam games from every account on the system are now backed up. Before, only
+  the first account was.
+
+- A backup kept as both a locked and an unlocked copy now counts as one
+  backup, and deleting it removes both.
+
+- `pandora restore` only asks for a password when the backup really is locked,
+  and says so plainly when `--decrypt` is used on a backup that is not locked.
+
+- The terminal is no longer left broken if the terminal interface fails to
+  start.
 
 ### Added
 
-- Dolphin game names come from GameTDB's `wiitdb.xml`, placed next to `config.toml`. Names show the base game, for example `Super Mario Sunshine` for `GMSE`. The file is not shipped with Pandora.
-- TUI color themes: Pastel (the default), Dracula, and Catppuccin Mocha. Press `t` to switch. The choice is saved to `ui.theme` in the config file, and only that key is changed.
-- Mesen launcher (Mesen2). Battery saves are read from `Saves/` in Mesen2's home folder.
-- Nestopia launcher. Save folder must be set with `paths.nestopia` or `NESTOPIA_PATH`.
-- SameBoy launcher. Scans a ROM folder for `<rom>.sav` files next to `.gb` or `.gbc` ROMs.
-- ScummVM launcher. Save slots (`<target>.NNN`) are read from `$XDG_DATA_HOME/scummvm/saves`. Linux only for automatic discovery.
-- Mednafen launcher. Save files are read from `sav/` under `~/.mednafen`, or `MEDNAFEN_PATH`.
-- MAME launcher. NVRAM is read from the `nvram/` folder, checked under `~/.mame` by convention. Set `MAME_PATH` for other locations.
-- Vita3K launcher. Saves are read from `ux0/user/<id>/savedata` in its preferences folder.
-- ares launcher. Pandora reads a saves folder that you set in ares. ares' default, saves beside each ROM, is not supported.
-- Lutris launcher (Linux). Each Wine game's prefix is backed up as a whole. Native games are skipped. Adds a dependency on `serde_yaml_ng` to read Lutris game files.
-- RetroArch launcher. Saves are read from the folder set in `retroarch.cfg` (`savefile_directory`), and core-sorted saves are labelled with the core name. Set `paths.retroarch` or `RETROARCH_PATH` to override the config directory.
-
-### Changed
-- Dependencies upgraded to current major versions: argon2 0.6, chacha20poly1305 0.11, dirs 7, zip 9, and quick-xml 0.42. Encrypted backups and archives are unchanged. Files written by 0.7.0 restore with this build, and the reverse also works.
-
-- Steam `Saves` mode entries are named after the game (for example `RuneScape: Dragonwilds (Steam data)`) instead of `Steam_<appid>`, `Proton_<appid>`, and `ProtonPrefix_<appid>`. Existing backups stored under the old folder names must be renamed to match before `pandora backups` shows them.
-- Dolphin lists one entry per GameCube game on each memory card, named by game code (or title database name). Each entry backs up and restores only that game's save files. Wii titles are named by their game code. Backups stored under the old `GC_*` and `Wii_*` names must be renamed to be listed.
-- macOS save-location code is marked `UNTESTED` in the source, and the docs say macOS support is best-effort.
-- Environment variable names are now uniform. Launchers use `<LAUNCHER>_PATH`, Pandora's own paths use `PANDORA_*_PATH`, and `PANDORA_PASSWORD` is unchanged. Renamed: `PANDORA_CONFIG` to `PANDORA_CONFIG_PATH`, `PANDORA_BACKUP_DIR` to `PANDORA_BACKUP_PATH`, and `STEAM_LIBRARY` to `STEAM_LIBRARY_PATH`. The old names still work as fallbacks.
+- **Bottles are backed up.** A bottle is a Wine prefix, and Pandora looks
+  inside it for the saves, the same way it does for a Lutris game.
+- **The settings window.** The button in the corner opens it. The theme, the
+  folder the backups go in, whether they are locked with a password, whether a
+  plain copy is kept, whether a backup is made before a restore, how many
+  backups are kept, and what is backed up for Steam. Everything is written to
+  the config file, so the command line and the terminal interface see it too.
 
 ### Fixed
 
-- Azahar Linux discovery looked in the wrong folder. Upstream keeps Azahar data in `azahar-emu`, and the module used `azahar`, so Linux installs were never found. Azahar also reads the old Lime3DS folder (`lime3ds-emu`), which covers existing Lime3DS saves.
-- CLI launcher names now match the names printed in output and used in the docs. `melonds` and `mupen64plus` were rejected before. **Breaking:** the old spellings `melon-ds` and `mupen64-plus` are no longer accepted; use `melonds` and `mupen64plus`.
+- The names file was ignored when there was no settings file, so some games
+  showed up as long IDs.
+- A backup whose checksum could not be written now fails, instead of quietly
+  having no checksum.
+- Passwords are no longer trimmed, so a password can start or end with a space.
+- Archives that try to write outside the target folder are refused.
+- `pandora status` reads each folder once instead of twice.
 
-## [0.6.0] - 2026-10-14
+- **The settings file can be written on Windows.** A file cannot be renamed
+  over another one there, so saving the settings failed. The same goes for
+  writing a locked backup and for putting a backup back.
+- **Names that Windows will not have are made safe.** A game called `CON`, or
+  one whose name ends in a dot, is now filed under a name every system will
+  take.
+- **Steam works on Windows and the BSDs again.** Part of the Steam code was
+  only built on Linux and macOS, so it did not even compile on the others.
+- **The backups go in the same place the settings say.** The settings point at
+  the local data folder, but the fallback put them in the roaming one, which
+  is a different place on Windows.
+- **The window fills itself.** The box was only as tall as its contents, so
+  there was a strip of nothing under it.
+- **The window stays cheap.** The pulse was running for ever, so the app never
+  slept, and the game list was laid out again every time it woke up. Both are
+  fixed: the app now uses about a third of one percent of a core while it is
+  waiting.
+- **The shapes fit a small window.** The list of launchers and the game that is
+  picked are left out when there is no room for them.
+- **Lutris games are found in the right place.** The game definitions live in
+  the data folder, not the settings one, so Pandora found nothing.
 
-### Added
+- **A Lutris game is no longer backed up as its whole prefix.** The prefix
+  holds the game as well as the saves, and Tarkov is over 80 GB. Pandora looks
+  inside the prefix for the save folders now, in the places Wine games use.
 
-- Ten new launchers: Azahar, DuckStation, Flycast, MelonDS, mGBA, Mupen64Plus, PPSSPP, RPCS3, Xemu, and Xenia. The `Launcher` enum now has 19 variants.
-- `pandora config` now reports whether the config file is `valid`, `not found` (defaults in use), or `INVALID` with the parse error.
-- Encrypted archives use a versioned format (v2) that stores the Argon2 cost parameters in a header. The header is authenticated as associated data, so tampering with it makes decryption fail.
-- Encryption rejects out-of-range Argon2 settings before writing anything. Decryption rejects out-of-range header values before running the key derivation. Limits: memory 8 × lanes to 1 GiB, iterations 1 to 100, lanes 1 to 16.
-- `restore_with_report` returns a `RestoreReport` with how the archive was verified. The CLI prints a warning when a backup has no checksum.
-- `integrity::checksum_status` returns `Valid`, `Mismatch`, or `Missing`, so a missing sidecar is no longer treated as verified.
-- `integrity::sidecar_path` is the single place that builds the `.sha256` path.
-- New tests: `tests/crypto_format.rs`, `tests/restore_safety.rs`, `tests/integrity.rs`, and `sanitize` coverage in `tests/backup_helpers.rs`.
+- **Lutris games that come from a store are left alone.** A Steam game played
+  through Lutris keeps its saves with Steam, so it was being backed up twice.
 
-### Changed
+- **Steam's own folders are not games any more.** `pandora list steam` used to
+  show `App config`, `App ugc`, `App gamerecordings` and the rest of Steam's
+  bookkeeping, plus the Proton runtimes and the shared prefix. Backing up
+  every Steam game would have copied over a gigabyte of Proton files.
 
-- **Encrypted archives written by this version cannot be decrypted by older Pandora builds.** Legacy (headerless) archives can still be read by this version.
-- Restore extracts into a staging directory beside the save and swaps it into place only after extraction succeeds. If the swap fails, the previous saves are moved back.
-- The restore lock is created atomically (`create_new`). The lock file name is now `<target>.pandora_restore_lock`; the old name replaced the target's extension.
-- A malformed `config.toml` or `titles.toml` is now an error for commands that use configuration, instead of being silently ignored. A `PANDORA_CONFIG` path that does not exist is also an error. Missing config files still mean defaults.
-- `src/main.rs` is now a dispatcher. Command handlers live in `src/commands/`, with shared helpers in `src/commands/shared.rs`.
-- `src/utils.rs` is split into `archive` (zip creation and extraction, exclusion globs) and `integrity` (SHA-256 and sidecar checksums).
-- Backup code now lives in `src/backup/`: `mod.rs` (backup, restore, delete, prune, describe), `archive.rs`, `crypto.rs`, and `integrity.rs`. The public paths moved: `pandora::archive` is now `pandora::backup::archive`, and likewise for `crypto` and `integrity`.
-- Backup-related integration tests moved to `tests/backup/`, which builds as a single test binary.
+- **An archive keeps the time of each file.** Every entry used to say
+  1980-01-01, so a restored save looked decades old. The times are kept now,
+  in the archive and in the files that come out of it.
 
-### Removed
+- **The manifest no longer repeats the whole file list.** It holds what
+  Pandora needs to know — the game, where its saves were, and when the backup
+  was made — and nothing else.
 
-- `pandora::utils` module. Use `pandora::archive` or `pandora::integrity`.
-- `clear_dir`, which no longer had callers after the staged restore change.
+- **Two backups made in the same second no longer overwrite each other.** The
+  second one gets a number added to its name, and both are kept.
 
-### Fixed
+- **A game is now always backed up and restored from the same folder.** Before,
+  a backup made by ID and a restore made by name looked in different places, so
+  a restore could say there were no backups when there were.
 
-- A restore could delete the live save before a failed extraction, leaving nothing in place.
-- Restore lock files could collide for game names with multiple dots (for example `Game.A` and `Game.B`).
-- A backup with a missing checksum sidecar was reported as verified.
-- A malformed config file was silently replaced with defaults.
-- `backup.pre_restore_backup = false` was ignored, and a safety backup was always written before a restore. The setting now works.
-- Encrypted backups left a plaintext `.zip.sha256` checksum behind after the plaintext archive was removed.
+- **Launchers that work with IDs file their backups under the ID.** The folder
+  no longer changes when a game is given a nicer name. Backups in the old
+  folder are still found.
 
-## [0.5.2]
+- **Byte counts are read properly now.** `1.5 MB` used to come out as `0.0 MB`.
 
-### Added
+- The settings `default_encrypt` and `keep_plaintext` are used now. Before,
+  they were in the settings file but did nothing.
 
-- `backups <launcher> [game]` command to list backup timestamps, sizes, and encryption status.
-- `prune [launcher] [game] [--dry-run]` command to enforce `backup.retention_count` cleanup.
-- `status` command to show detected launchers, games, backup counts, and outdated saves.
-- Human-readable title database support via `titles.toml`/`titles.json` for title-ID-based launchers.
-- Steam `saves` mode via `backup.steam_mode = "saves"` to back up `userdata/` and Proton prefixes instead of install directories.
-- SHA-256 sidecar checksums are written with every backup and verified on restore.
-- Restore lockfiles prevent concurrent restores of the same save target.
-- New tests for config parsing, backup/restore round-trip, Yuzu launcher discovery, backup deletion, env-var password support, pruning, restore previews, and checksums.
-- `restore` now requires `--force` to confirm overwriting current saves; `--dry-run` previews what would be restored.
-- `delete <launcher> <game> <backup-id>` command for removing backups from the CLI.
-- `config [--show]` command to inspect the active config path and contents.
-- `backup --output <PATH>` now supports both directory targets and explicit archive file names.
-- Added `#[serde(default)]` to config structs so partial config files deserialize correctly.
-- Added `PANDORA_PASSWORD` env var support for non-interactive password entry.
+- The terminal interface asks for the password when the newest backup is
+  locked. Before, nothing happened at all.
 
-### Changed
+- A restore no longer fails when the save folder does not exist yet, which
+  happened on a fresh install.
 
-- Replaced duplicated per-launcher detection logic with the `launchers::Emulator` trait.
-- Moved the `Game` model into `src/lib.rs` and removed the `src/models.rs` module.
-- Refactored command handling in `src/main.rs` into focused helper functions.
-- `Config::from_file` is now public.
+- A backup ID can no longer point outside the backup folder.
 
-### Fixed
+- A game called `.` or `..` no longer puts its backups in the wrong place.
 
-- Partial config files no longer fail to parse; missing sections fall back to defaults.
-- `Config::save_example` no longer falls back to a literal `"~"` path when the home directory is unavailable.
-- `restore` without `--force` now exits with a non-zero status instead of silently succeeding.
-- TUI list scrolling now keeps the viewport sticky: `ListState` is persisted across redraws so the list does not jump when moving the selection back up from the bottom.
+- Backups of games that are no longer installed are pruned too.
 
-### Removed
-
-- `src/models.rs` (content moved to `src/lib.rs`).
+- `pandora backup --all` looks for the games once instead of once per game.

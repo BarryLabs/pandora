@@ -1,89 +1,38 @@
 # Roadmap
 
-This is a rough plan, not a commitment. Items are listed roughly in priority order within each section.
+What is coming, roughly. This is a plan, not a promise.
 
-## Supported launchers (v0.7.0)
+## A graphical interface
 
-Nintendo: Azahar, Cemu, Citra, Citron, Dolphin, MelonDS, Mesen, mGBA, Mupen64Plus, Nestopia, SameBoy, Torzu, Yuzu
+The window has started. It finds your games, shows what is backed up, and it
+sleeps when it has nothing to do, so it never takes resources from the machine
+it runs on.
 
-Sony PlayStation: DuckStation, PCSX2, PPSSPP, RPCS3, ShadPS4, Vita3K
+The work is in [`pandora-gui`](../crates/pandora-gui), and it is built on
+`egui`. The plan for what it should look like is in [gui.md](gui.md).
 
-Sega: Flycast
+## More than saves
 
-Microsoft Xbox: Xemu, Xenia
-
-Arcade: MAME
-
-Multi-system: RetroArch, Mednafen, ares
-
-Adventure and other: ScummVM
-
-Store and launchers: Lutris, Steam
-
-## Planned launchers
-
-### Nintendo
-
-- [ ] Ryujinx
-- [ ] DeSmuME
-- [ ] Snes9x
-- [ ] bsnes / higan
-- [ ] FCEUX
-
-### Sega
-
-- [ ] Redream
-- [ ] Kega Fusion
-- [ ] BlastEm
-
-### Arcade and multi-system
-
-- [ ] FinalBurn Neo
-- [ ] OpenEmu
-
-### PC, DOS, and other engines
-
-- [ ] DOSBox
-- [ ] DOSBox-X
-- [ ] DOSBox-Staging
-- [ ] PCem
-- [ ] 86Box
-- [ ] Wine / CrossOver
-
-### Store and launcher platforms
-
-- [ ] Epic Games Launcher
-- [ ] GOG Galaxy
-- [ ] itch.io
-- [ ] LaunchBox
-- [ ] Heroic Games Launcher
-- [ ] Bottles
-
-### Frontends and appliance OSes
-
-- [ ] EmuDeck
-- [ ] Batocera
-- [ ] Recalbox
-- [ ] ChimeraOS
+Right now Pandora backs up saves. The plan is to cover everything else a game
+puts on your disk: screenshots, mods, cheats and settings. The groundwork is
+there, since several launchers already point Pandora at those folders.
 
 ## Cloud storage
 
-Back up to remote storage, not just local folders, so saves survive a dead drive and can be shared between machines.
+Keep backups somewhere other than your own disk, so they survive a dead drive
+and can be shared.
 
-- [ ] Generic S3-compatible backend (AWS S3, Cloudflare R2, Backblaze B2, MinIO, and similar)
-- [ ] Google Cloud Storage backend
-- [ ] Azure Blob Storage backend
-- [ ] Consumer drives (Google Drive, OneDrive, Dropbox), probably through an existing sync tool such as rclone
-- [ ] Client-side encryption before upload, so the provider never sees plaintext saves
-- [ ] Per-backend credentials stored in config, or read from environment variables
-- [ ] Retention and prune rules that apply to remote backups
+- [ ] S3-compatible storage (AWS, Cloudflare R2, Backblaze B2, MinIO)
+- [ ] Google Cloud Storage
+- [ ] Azure Blob Storage
+- [ ] Consumer drives (Google Drive, OneDrive, Dropbox)
+- [ ] Locking files before they are uploaded, so the provider never sees them
+- [ ] Keeping the prune rules working for remote backups
 
-## Networking
+## Moving saves between machines
 
-Move saves between machines directly, without relying on a cloud provider.
-
-- [ ] Push and pull a backup to another machine on the local network
-- [ ] Optional self-hosted sync server with a small HTTP API
-- [ ] Peer-to-peer sync between two Pandora installs, with authentication
-- [ ] Conflict handling when the same save changed on two machines
-- [ ] Transfer resume for large save files
+- [ ] Push and pull a backup across the local network
+- [ ] A small self-hosted server for syncing
+- [ ] Syncing between two Pandora installs
+- [ ] Deciding what to do when the same save changed on both machines
+- [ ] Picking up where a transfer stopped

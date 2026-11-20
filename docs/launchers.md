@@ -1,108 +1,168 @@
-# Supported Launchers
+# Launchers
 
-Pandora can discover and back up saves for the following emulators and launchers.
+Pandora can back up the saves of 31 launchers and emulators.
 
-| Launcher    | Platform(s)            | Save data discovered                                          |
-|-------------|------------------------|-----------------------------------------------------------------|
-| ares        | Multi-system           | save files in the saves folder set in ares (see below)          |
-| Azahar      | 3DS                    | `sdmc/Nintendo 3DS/**/data`                                     |
-| Cemu        | Wii U                  | `mlc01/usr/save/<account>/<title_id>`                           |
-| Citra       | 3DS                    | `sdmc/Nintendo 3DS/**/data`                                     |
-| Citron      | Switch                 | `nand/user/save/<title_id>`                                     |
-| Dolphin     | GameCube / Wii / GBA   | each GameCube save (`.gci` in card folders), each Wii title, each GBA save |
-| DuckStation | PS1                    | `memcards/`, `savestates/`, `bios/`, `settings.ini`             |
-| Flycast     | Dreamcast / NAOMI      | `data/` contents                                                |
-| Lutris      | Linux (Wine games)     | whole Wine prefix (`game.prefix` in each `games/*.yml`)        |
-| MAME        | Arcade                 | `nvram/<machine>/`, `nvram/<machine>.nv` (see below)            |
-| Mednafen    | Multi-system           | save files in `sav/` (base directory `~/.mednafen`)             |
-| melonDS     | DS / DSi               | firmware, NAND, savestates, cheats, config                     |
-| Mesen       | NES / SNES / GB / more | `Saves/<rom>.<ext>` in the Mesen2 home folder (see below)      |
-| mGBA        | GBA                    | `states/`, `cheats/`, `saves/`, screenshots, config            |
-| Mupen64Plus | N64                    | `save/`, `states/`, `cheats/`, screenshots, config             |
-| Nestopia    | NES                    | `<game>.sav` in a save folder you choose (see below)           |
-| PCSX2       | PS2                    | `memcards/*.ps2`, subfolder memory cards                        |
-| PPSSPP      | PSP                    | `PSP/SAVEDATA/<game_id>`, savestates, system data               |
-| RetroArch   | Multi-system (per core) | `saves/` or `savefile_directory`, optionally sorted into core folders |
-| RPCS3       | PS3                    | `dev_hdd0/home/<user>/savedata/<title_id>`                     |
-| SameBoy     | Game Boy / GBC        | `<rom>.sav` beside each ROM, found by scanning a ROM folder (see below) |
-| ScummVM     | Adventure games        | `<target>.NNN` save slots in `$XDG_DATA_HOME/scummvm/saves`    |
-| shadPS4     | PS4                    | `user/savedata/<serial>`                                        |
-| Steam       | PC                     | libraries (`steamapps/common`) or saves/userdata (see below)   |
-| Torzu       | Switch                 | `nand/user/save/<title_id>`                                     |
-| Vita3K      | PS Vita                | `ux0/user/<user_id>/savedata/<title_id>`                        |
-| Xemu        | Xbox                   | `eeprom.bin`, `xbox_hdd.qcow2`, `xemu.toml`                     |
-| Xenia       | Xbox 360               | `content/<title_id>`, cache, config, patches                    |
-| Yuzu        | Switch                 | `nand/user/save/<title_id>`                                     |
+| Launcher | Games | Saves |
+|----------|-------|-------|
+| ares | Multi-system | The saves folder you set in ares |
+| Azahar | 3DS | `sdmc/Nintendo 3DS/` |
+| Bottles | Linux, Wine games | The save folders inside the bottle |
+| Cemu | Wii U | `mlc01/usr/save/` |
+| Citra | 3DS | `sdmc/Nintendo 3DS/` |
+| Citron | Switch | `nand/user/save/` |
+| Dolphin | GameCube, Wii, GBA | Each GameCube save, Wii title and GBA save |
+| DuckStation | PS1 | Memory cards, save states, BIOS, settings |
+| Flycast | Dreamcast, NAOMI | The `data/` folder |
+| Lutris | Linux, Wine games | The save folders inside the Wine prefix |
+| MAME | Arcade | NVRAM, in `nvram/` |
+| Mednafen | Multi-system | The `sav/` folder |
+| melonDS | DS, DSi | Firmware, NAND, save states, cheats, settings |
+| Mesen | NES, SNES, GB and more | Battery saves in `Saves/` |
+| mGBA | GBA | Save states, cheats, saves, screenshots, settings |
+| Mupen64Plus | N64 | Saves, save states, cheats, screenshots, settings |
+| Nestopia | NES | `<game>.sav` in the save folder you choose |
+| PCSX2 | PS2 | Memory cards |
+| PPSSPP | PSP | `PSP/SAVEDATA/` |
+| RetroArch | Multi-system | Saves for every core |
+| RPCS3 | PS3 | `savedata/` |
+| SameBoy | Game Boy, GBC | `<rom>.sav` beside each ROM |
+| ScummVM | Adventure games | Save slots |
+| shadPS4 | PS4 | `user/savedata/` |
+| Steam | PC | Saves, or the installed games |
+| Torzu | Switch | `nand/user/save/` |
+| Vita3K | PS Vita | `ux0/user/` |
+| Xemu | Xbox | `eeprom.bin`, the disk image, settings |
+| Xenia | Xbox 360 | `content/` |
+| Yuzu | Switch | `nand/user/save/` |
 
-## ares
+If your launcher is not here, you can still point Pandora at a folder by hand
+and back it up as a whole.
 
-By default ares keeps each save next to its game's ROM. Pandora only reads a dedicated saves folder, so set one in ares (Settings, then Paths, then Saves) and point `paths.ares` or `ARES_PATH` at it. Without that, ares has nothing for Pandora to find.
+## When Pandora cannot find the saves
 
-## MAME
+Most launchers are found on their own. A few need to be pointed at the right
+folder.
 
-MAME stores NVRAM (battery-backed memory) for each machine, under `nvram/`. Each machine folder or `.nv` file is one entry.
+### ares
 
-MAME's `nvram` location depends on where it runs, or on `mame.ini`. Pandora checks `~/.mame`, which is a common convention, not a MAME default. For any other location, set `paths.mame` or `MAME_PATH` to the folder that contains `nvram/`. If you changed `nvram_directory` in `mame.ini`, Pandora will not find those files.
+ares keeps each save next to its game's ROM by default. Pandora only reads a
+separate saves folder, so set one in ares (Settings, then Paths, then Saves)
+and point `paths.ares` at it.
 
-## Vita3K
+### MAME
 
-Vita3K's saves are in its virtual `ux0` drive. The default root is Vita3K's preferences folder, `Vita3K/Vita3K` under the platform data directory (`%APPDATA%` on Windows). Portable installs keep `ux0` under `portable/fs`, so set `paths.vita3k` or `VITA3K_PATH` for those. Saves for user IDs other than `00` are labelled with the user ID.
+MAME's NVRAM lives in `nvram/`. Pandora looks in `~/.mame`, which is a common
+habit rather than a MAME default. If you changed `nvram_directory` in
+`mame.ini`, set `paths.mame` to the folder that holds `nvram/`.
 
-## Mesen
+### Mesen
 
-This launcher reads Mesen2, the current Mesen. Battery saves are written as `<rom name><extension>` (for example `Zelda.srm`) into `Saves/` inside Mesen2's home folder: `~/.config/Mesen2` on Linux and `Documents/Mesen2` on Windows. Each save file is one entry. Save states are not included.
+Pandora reads Mesen2. Its battery saves go in `Saves/` inside the Mesen2 home
+folder: `~/.config/Mesen2` on Linux, `Documents/Mesen2` on Windows. If you moved
+the save folder in Mesen2's settings, set `paths.mesen` to the folder that
+holds the saves.
 
-If you moved the save folder inside Mesen2's settings, set `paths.mesen` or `MESEN_PATH` to the folder that contains the saves.
+### Nestopia
 
-## Nestopia
+Nestopia has no save folder Pandora can guess. Its Windows build writes
+`<game name>.sav` into a `save` folder beside the application. Set
+`paths.nestopia` to that folder.
 
-Nestopia has no default save folder that Pandora can find. Its Windows build writes `<game name>.sav` into a `save` folder beside the application by default. Set `paths.nestopia` or `NESTOPIA_PATH` to that folder. Each save file is one entry.
+### SameBoy
 
-## SameBoy
+SameBoy has no save folder either, so Pandora scans a ROM library instead. Set
+`paths.sameboy` to the folder that holds your ROMs. A `.sav` file is only
+counted when a `.gb` or `.gbc` ROM with the same name sits beside it.
 
-SameBoy writes each battery save beside its ROM as `<rom>.sav`. It has no save folder, so Pandora scans a ROM library instead.
+### Vita3K
 
-Set `paths.sameboy` or `SAMEBOY_PATH` to the folder that holds your ROMs. A `.sav` file is listed only if a `.gb` or `.gbc` ROM with the same name sits beside it. Each save is named by its path inside the library, for example `Pokemon/red.sav`. The scan goes up to eight folders deep.
+Saves are in Vita3K's virtual `ux0` drive. The default root is the Vita3K
+preferences folder (`Vita3K/Vita3K` under the platform data directory).
+Portable installs keep `ux0` under `portable/fs`, so set `paths.vita3k` for
+those.
 
-## Lutris
+Saves belonging to a user other than `00` are labelled with the user ID.
 
-Lutris (Linux only) keeps one YAML file per game in `<config>/lutris/games/`. For Wine games, `game.prefix` names the prefix, and Pandora backs up the whole prefix. The prefix contains the game's saves, its registry, and the game itself.
+### RetroArch
 
-- **Restoring replaces the whole prefix.** Files created after the backup are removed. This is what makes the restore exact, but it means a prefix can be large, and restoring needs free space for one extra copy.
-- **Shared prefixes** (several games in one prefix) produce one entry, named after the first game in file order. Backing up or restoring it affects all of those games.
-- **Native games** (no prefix) are skipped, because their saves live wherever each game puts them.
-- The config directory is `~/.config/lutris`. Flatpak installs (`net.lutris.Lutris`) are detected too.
+Pandora reads the save folder that `retroarch.cfg` points at. If RetroArch
+sorts saves into per-core folders, the core name is added to the entry, so two
+cores with the same file name stay apart.
 
-## RetroArch
+Save states are not included; they are in a different folder.
 
-RetroArch keeps saves in one folder for all cores. Pandora reads `retroarch.cfg` to find that folder:
+### Bottles
 
-- `savefile_directory = "default"` (or no setting) means `<config dir>/saves`.
-- An absolute `savefile_directory` is used as written. A relative one is taken relative to the config directory.
+A bottle is a Wine prefix, and the prefix holds the game itself as well as the
+saves. Pandora looks inside the bottle instead, in the same places it looks
+for a Lutris game:
 
-Each save file is one entry. If RetroArch is set to sort saves into core folders (`sort_savefiles_enable`), the core name is added to the entry, for example `Pokemon Red.sav [Gambatte]`. Save states are not included.
+- `AppData/LocalLow`, where Unity and Unreal games keep their data,
+- `AppData/Roaming`, where many games keep their settings,
+- `Documents/My Games` and `Saved Games`, where the older ones keep their saves.
 
-The config directory is `~/.config/retroarch` on Linux, `%APPDATA%\RetroArch` on Windows, and `~/Library/Application Support/RetroArch` on macOS (untested). Flatpak installs are also detected. Set `paths.retroarch` or `RETROARCH_PATH` to point at a different directory.
+A bottle is usually named after the game in it, and a folder with that name
+inside one of those places is treated as its saves.
+
+### Lutris
+
+A Lutris game is a Wine prefix, and the prefix holds the game itself as well as
+the saves. Tarkov alone is over 80 GB, so backing up the whole prefix would be
+pointless. Pandora looks inside the prefix instead, in the places Wine games
+keep their saves:
+
+- `AppData/LocalLow`, where Unity and Unreal games keep their data,
+- `AppData/Roaming`, where many games keep their settings,
+- `Documents/My Games` and `Saved Games`, where the older ones keep their saves.
+
+A folder named after the game inside one of those places is treated as its
+saves, and each one is a game of its own.
+
+Games that come from a store, such as Steam, are left to the store's own
+launcher, because that is where their saves are. Native games are skipped.
+
+If a game keeps its saves somewhere else, tell Pandora where they are with the
+`saves` setting:
+
+```toml
+[saves]
+"lutris:Escape from Tarkov" = "/home/me/Games/tarkov/drive_c/users/steamuser/AppData/LocalLow/Battlestate Games/Escape from Tarkov"
+```
+
+Or from the command line:
+
+```sh
+pandora config set "saves.lutris:Escape from Tarkov" "/home/me/Games/tarkov/drive_c/users/steamuser/AppData/LocalLow/Battlestate Games/Escape from Tarkov"
+```
+
+## Steam
+
+Steam can be backed up in two ways. Set `backup.steam_mode` in the settings
+file:
+
+| Mode | What it backs up |
+|------|------------------|
+| `saves` | The save data in `userdata`, and the Proton prefixes |
+| `installs` | The installed games in `steamapps/common` |
+
+In `saves` mode, one game can have several entries: the Steam data, the Proton
+documents, and the Wine prefix are separate. When more than one Steam account
+uses the same install, the account ID is added to the name.
+
+Steam libraries in other places are found through `libraryfolders.vdf`, and
+Pandora also looks in the usual places on Linux, such as `/mnt` and `/media`.
 
 ## Platform support
 
-Linux and Windows discovery paths are tested. macOS paths are marked `UNTESTED` in the source and have not been run on a Mac.
+Every launcher looks in the usual places on every system: the data folder on
+Linux and the BSDs, `~/Library/Application Support` on macOS, and `%APPDATA%`
+on Windows. The code for all of them is checked on every build, so nothing is
+left in a Linux-only corner.
 
-## Steam modes
+The folders on macOS were written without a Mac to test on, so they may need
+correcting. Set the path in the settings file if a launcher looks in the wrong
+place.
 
-Steam is special: it can operate in two modes, controlled by `backup.steam_mode`.
+## Not sure?
 
-- `Saves` (default): backs up Steam user data (`userdata/<steamid>/<appid>`) and Proton prefixes (`steamapps/compatdata/<appid>/pfx/drive_c/users/**/My Documents`).
-- `Installs`: backs up game installation directories found under `steamapps/common`.
-
-In `Saves` mode, each entry is named after the game. The name comes from the game's `appmanifest_<appid>.acf` in any Steam library (the Steam root and every library in `libraryfolders.vdf`), then from the title database (`steam:<appid>`), and otherwise falls back to `App <appid>`. Entries are labelled `(Steam data)`, `(Proton documents)`, or `(Wine prefix)`. If two apps share a name, the app ID is added to both. Backups made under the older `Steam_<appid>`, `Proton_<appid>`, and `ProtonPrefix_<appid>` names are stored in folders with those names, so rename them to match the new names to see them in `pandora backups`.
-
-Pandora reads `steamapps/libraryfolders.vdf` to discover additional Steam libraries without scanning the whole filesystem. You can also set `STEAM_LIBRARY_PATH` to add a library path.
-
-## Notes
-
-- Dolphin lists one entry per GameCube game on each memory card. Its name comes from GameTDB's `wiitdb.xml`, placed next to `config.toml` (see the title database section), or from a `dolphin:<code>` entry in `titles.toml`. Without either, the four-letter game code is shown. Several discs and fan games reuse one code, so a code maps to its base game. Save names do not change which entry a save belongs to. Its backup covers only that game's `.gci` files. Restore writes those files back and leaves the rest of the card alone, including other games and any save files created since the backup. Mods and hacks that reuse the base game's code are part of the same entry. Wii titles are named by their game code (for example `RSBE`), or by the title database entry `dolphin:<code>`.
-- Discovery falls back to default paths per platform if you do not set `paths.<launcher>` or the launcher-specific env var.
-- For Switch-style launchers (Yuzu, Citron, Torzu), provide a `titles.toml`/`titles.json` to see friendly game names instead of raw IDs.
-- Azahar also reads the folder used by its predecessor, Lime3DS (`lime3ds-emu`), so existing Lime3DS saves are found without a separate launcher.
-- Launcher names on the command line are lowercase and match the names in this document, for example `pandora backup melonds` or `pandora backup retroarch`.
+Run `pandora list`. It shows every launcher it found and where the saves are.

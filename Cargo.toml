@@ -1,40 +1,84 @@
-[package]
-name = "pandora"
-version = "0.7.0"
+[workspace]
+members = ["crates/pandora-core", "crates/pandora-cli", "crates/pandora-gui", "crates/pandora-tui"]
+resolver = "3"
+
+[workspace.package]
+version = "0.8.0"
 authors = ["Chandler Barry <code@barrylabs.cc>"]
 edition = "2024"
-rust-version = "1.88"
-description = "Gaming Portability Tool"
+rust-version = "1.95"
+license = "GPL-3.0-or-later"
+repository = "https://codeberg.org/BarryLabs/pandora"
+homepage = "https://codeberg.org/BarryLabs/pandora"
+documentation = "https://docs.rs/pandora-core"
+keywords = ["gaming", "backup", "saves", "emulator", "cli"]
+categories = ["command-line-utilities", "games", "filesystem"]
 
-[dependencies]
-anyhow = "1.0.101"
+[workspace.dependencies]
+# Workspace members. The `version` field is what ends up on crates.io, so the
+# path and the version always agree.
+pandora-core = { path = "crates/pandora-core", version = "0.8.0" }
+pandora-tui = { path = "crates/pandora-tui", version = "0.8.0" }
+pandora-gui = { path = "crates/pandora-gui", version = "0.8.0" }
+
+anstyle = "1.0.14"
+anyhow = "1.0.104"
 argon2 = "0.6.0"
 chacha20poly1305 = "0.11.0"
-chrono = "0.4.43"
-clap = { version = "4.5.57", features = ["derive"] }
+chrono = "0.4.45"
+clap = { version = "4.6.9", features = ["derive"] }
 crossterm = "0.29.0"
 dirs = "7.0.0"
 hex = "0.4.3"
-quick-xml = "0.42"
-rand = "0.10.0"
-ratatui = "0.30.0"
-rpassword = "7.4.0"
-serde = { version = "1.0.228", features = ["derive"] }
-serde_json = "1.0.150"
+libc = "0.2.191"
+quick-xml = "0.42.0"
+rand = "0.10.4"
+ratatui = "0.30.2"
+rpassword = "7.5.5"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
 serde_yaml_ng = "0.10.0"
-sha2 = "0.11.0"
-steamlocate = "2.0.1"
-tempfile = "3.25.0"
-toml = "1.0.6"
+sha2 = "0.11.1"
+tempfile = "3.27.0"
+toml = "1.2.1"
+unicode-width = "0.2.0"
 walkdir = "2.5.0"
-zip = { version = "9.0.3", default-features = false, features = ["deflate"] }
+windows-sys = { version = "0.52.0", features = ["Win32_Foundation", "Win32_System_Threading"] }
+zeroize = "1.9.2"
+zip = { version = "9.8.0", default-features = false, features = ["deflate", "zstd"] }
 
-[package.metadata.clippy]
-allow = ["clippy::all"]
-warn = ["clippy::cargo", "clippy::complexity", "clippy::correctness", "clippy::nursery", "clippy::pedantic"]
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+# `clippy::all` is on by default; these groups are the noisy-but-useful ones.
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+cargo = { level = "warn", priority = -1 }
+# Several dependencies pull in different major versions of the same crate.
+# Deduplicating them is not possible without patching those dependencies.
+multiple_crate_versions = "allow"
+# Every fallible function would need a "# Errors" section that says the same
+# thing. The error messages themselves are the documentation.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
 
 [profile.dev]
 opt-level = 0
+
+# The password hashing and the archives are far too slow in an unoptimised
+# build, which makes working on Pandora annoying. Only these are optimised.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.chacha20poly1305]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.zip]
+opt-level = 3
 
 [profile.release]
 opt-level = 3

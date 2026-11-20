@@ -1,0 +1,7 @@
+[toolchain]
+# The toolchain is pinned to a minor version, so every build uses the same
+# compiler series while patch updates still come through automatically.
+# The minimum version Pandora supports is 1.95 (see `rust-version` in Cargo.toml).
+channel = "1.99"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
