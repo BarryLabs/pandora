@@ -2,15 +2,6 @@
 
 What is coming, roughly. This is a plan, not a promise.
 
-## A graphical interface
-
-The window has started. It finds your games, shows what is backed up, and it
-sleeps when it has nothing to do, so it never takes resources from the machine
-it runs on.
-
-The work is in [`pandora-gui`](../crates/pandora-gui), and it is built on
-`egui`. The plan for what it should look like is in [gui.md](gui.md).
-
 ## More than saves
 
 Right now Pandora backs up saves. The plan is to cover everything else a game

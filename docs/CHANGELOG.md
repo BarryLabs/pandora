@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.8.1
+
+### Fixed
+
+- **Backups made in the same second are listed newest first.** When two
+  backups were made in the same second, the second one got a number on its
+  name (`_1`, `_2`, and so on). Those numbers were sorted as text, so `_10` and
+  `_11` came out before `_2`. Because `prune` keeps the first ones in that
+  list and deletes the rest, it could delete the newest backups and keep old
+  ones. The numbers are now compared as numbers.
+
+### Changed
+
+- **The release script builds each part separately.** `scripts/package.sh`
+  builds the command line, the terminal interface and the graphical interface
+  one at a time. It also packs all three binaries into one `pandora-all`
+  archive for each platform.
+- **Windows builds work from Linux.** The script finds `cargo-xwin` in
+  `~/.cargo/bin` even when that folder is not on `PATH`.
+- **The release script covers Linux and Windows only.** macOS and FreeBSD are
+  not built for now.
+- **Checksums are written for every archive.** `dist/SHA256SUMS` lists each
+  `.tar.gz` and `.zip` in `sha256sum` format, so `sha256sum -c SHA256SUMS`
+  checks the whole release. Failure to write it stops the script.
+- **The install script lives in `scripts/`.** Install commands now point at
+  `scripts/install.sh`.
+- **The graphical interface is no longer on the roadmap.** It is already
+  started, and is described in the changelog above.
+- **The command line docs no longer mention `--no-default-features`.**
+
 ## 0.8.0
 
 The first release of the new Pandora.
@@ -25,7 +55,7 @@ The first release of the new Pandora.
 - **An install script.** It works out your system and puts the binaries in
   `~/.local/bin`:
   ```sh
-  curl -fsSL https://codeberg.org/BarryLabs/pandora/raw/branch/main/install.sh | sh
+  curl -fsSL https://codeberg.org/BarryLabs/pandora/raw/branch/main/scripts/install.sh | sh
   ```
 
 - **Tests and builds now run on every push.**

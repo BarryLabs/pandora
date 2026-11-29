@@ -21,9 +21,11 @@ Prefer a ready-made binary? Download it from the
 |-----|--------------|
 | `↑` `↓` or `j` `k` | Move around |
 | `Enter` | Choose |
-| `1` `2` `3` | Back up, restore the newest, pick a backup |
+| `1` `2` `3` | Pick an action straight away |
+| `b` or `Backspace` | Go back |
+| `d` | Delete |
 | `t` | Change the theme |
-| `Esc` | Go back |
+| `Esc` | Close a popup |
 | `q` | Quit |
 
 ## Documentation

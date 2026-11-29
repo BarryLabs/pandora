@@ -429,3 +429,23 @@ fn backups_and_their_checksums_are_only_readable_by_the_owner() {
     let folder = archive.parent().unwrap();
     assert_eq!(mode(folder), 0o700, "the backup folder is owner-only");
 }
+
+#[test]
+fn backups_made_in_the_same_second_list_newest_first() {
+    let (fx, _eeprom) = xemu_fixture("v");
+    for _ in 0..12 {
+        make_backup(&fx);
+    }
+
+    let listed =
+        pandora_core::backup::list_backups(&fx.config, Launcher::Xemu, "EEPROM").unwrap();
+    let ids: Vec<String> = listed.iter().map(|b| b.id.clone()).collect();
+
+    // Newest is the highest collision number, with the unnumbered first
+    // backup of the second last. `_10` and `_11` must not sort below `_2`.
+    let stamp = ids.last().unwrap().clone();
+    let mut expected: Vec<String> = (1..12).rev().map(|n| format!("{stamp}_{n}")).collect();
+    expected.push(stamp);
+
+    assert_eq!(ids, expected);
+}

@@ -75,8 +75,35 @@ pub fn list_backups(config: &Config, launcher: Launcher, game: &str) -> Result<V
         }
     }
 
-    backups.sort_by(|a, b| b.id.cmp(&a.id));
+    backups.sort_by(|a, b| compare_newest_first(&a.id, &b.id));
     Ok(backups)
+}
+
+/// Order two backup IDs newest first.
+///
+/// An ID is a timestamp, such as `20261128_201701`. When two backups are made in
+/// the same second, the second one gets a number on the end: `_1`, `_2`, and so
+/// on. Those numbers have to be compared as numbers, or `_10` would sort before
+/// `_2` and the retention rules would keep the wrong backups.
+fn compare_newest_first(a: &str, b: &str) -> std::cmp::Ordering {
+    let (a_base, a_num) = split_collision_suffix(a);
+    let (b_base, b_num) = split_collision_suffix(b);
+
+    // The newer timestamp wins. Its suffix is only a tie-break.
+    b_base.cmp(a_base).then(b_num.cmp(&a_num))
+}
+
+/// Split `20261128_201701_10` into `20261128_201701` and `10`. An ID with no
+/// numeric suffix is `(id, 0)`, so the first backup of a second sorts last.
+fn split_collision_suffix(id: &str) -> (&str, u32) {
+    if let Some((base, suffix)) = id.rsplit_once('_')
+        && let Ok(number) = suffix.parse::<u32>()
+        && !base.is_empty()
+        && base.len() >= 15
+    {
+        return (base, number);
+    }
+    (id, 0)
 }
 
 /// True when a file name is one of Pandora's backup archives.

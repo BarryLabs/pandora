@@ -12,12 +12,6 @@ machine, and cleaned up automatically.
 cargo install pandora-cli
 ```
 
-For a smaller build, without the terminal libraries:
-
-```sh
-cargo install pandora-cli --no-default-features
-```
-
 Prefer a ready-made binary? Download it from the
 [releases page](https://codeberg.org/BarryLabs/pandora/releases).
 

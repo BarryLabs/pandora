@@ -6,6 +6,8 @@
 
 **Keep your game saves safe. Move them anywhere.**
 
+
+
 </div>
 
 Pandora finds the save files of your games and puts them somewhere safe. Then
@@ -47,22 +49,9 @@ from a script.
 
 ## What it knows
 
-Pandora reads the saves of 30 launchers and emulators, including Steam, RetroArch,
-Dolphin, Cemu, Yuzu, PCSX2, RPCS3, Lutris, Bottles, MAME and more. The full
-list is in
-[docs/launchers.md](docs/launchers.md).
-
-## Read more
-
-| | |
-|---|---|
-| [Install](docs/installation.md) | Getting it on your machine |
-| [Use](docs/usage.md) | Every command, explained |
-| [Configure](docs/configuration.md) | The settings file |
-| [Terminal interface](docs/tui.md) | The keyboard-driven version |
-| [Develop](docs/development.md) | Working on Pandora itself |
-| [Releasing](docs/versioning.md) | How a release is made |
-| [Changelog](docs/CHANGELOG.md) | What changed |
+Pandora reads the saves of 30 launchers and emulators, including Steam,
+RetroArch, Dolphin, Cemu, Yuzu, PCSX2, RPCS3, Lutris, Bottles, MAME and more.
+The full list is in [docs/launchers.md](docs/launchers.md).
 
 ## License
 

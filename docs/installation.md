@@ -18,12 +18,6 @@ cargo install pandora-gui      # the graphical interface
 cargo install pandora-cli pandora-tui pandora-gui   # all of them
 ```
 
-Want the command line without the terminal libraries? That is a smaller build:
-
-```sh
-cargo install pandora-cli --no-default-features
-```
-
 Make sure `~/.cargo/bin` is on your `PATH`.
 
 ### Straight from the repository
@@ -59,13 +53,13 @@ in `~/.local/bin`:
 
 ```sh
 # both
-curl -fsSL https://codeberg.org/BarryLabs/pandora/raw/branch/main/install.sh | sh
+curl -fsSL https://codeberg.org/BarryLabs/pandora/raw/branch/main/scripts/install.sh | sh
 
 # just the command line
-curl -fsSL https://codeberg.org/BarryLabs/pandora/raw/branch/main/install.sh | sh -s -- cli
+curl -fsSL https://codeberg.org/BarryLabs/pandora/raw/branch/main/scripts/install.sh | sh -s -- cli
 
 # just the terminal interface
-curl -fsSL https://codeberg.org/BarryLabs/pandora/raw/branch/main/install.sh | sh -s -- tui
+curl -fsSL https://codeberg.org/BarryLabs/pandora/raw/branch/main/scripts/install.sh | sh -s -- tui
 ```
 
 Two settings are available:
@@ -76,7 +70,7 @@ Two settings are available:
 | `VERSION` | Which release to install. Default the newest |
 
 ```sh
-PREFIX=/usr/local VERSION=0.8.0 sh install.sh cli
+PREFIX=/usr/local VERSION=0.8.0 sh scripts/install.sh cli
 ```
 
 ## From source

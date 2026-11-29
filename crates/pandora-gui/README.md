@@ -13,6 +13,9 @@ verification are not yet available in the GUI.
 cargo install pandora-gui
 ```
 
+Prefer a ready-made binary? Download it from the
+[releases page](https://codeberg.org/BarryLabs/pandora/releases).
+
 ## Running it from the source
 
 ```sh
@@ -21,21 +24,9 @@ cargo run --release -p pandora-gui
 
 ## How it stays out of the way
 
-The window is asleep when nothing is happening. A frame is only asked for when
-the user does something, or when an animation is on the move.
-
-That is two things working together:
-
-- `eframe` runs the event loop *on demand*, so the process sleeps until
-  something happens.
-- The app asks for another frame only while an animation is moving. See
-  `anim.rs`, which is where the animation helper lives.
-
-The result, measured on a desktop: **nothing** at all is used while the window
-is waiting, and about one percent of one core while something is animating.
-
-Work that takes a while, like looking for saves, happens on another thread and
-comes back through a channel.
+The window sleeps when nothing is happening. It only draws a frame when you do
+something, or while an animation is moving. Looking for saves runs on another
+thread and comes back when it is done, so the window never freezes.
 
 ## Documentation
 

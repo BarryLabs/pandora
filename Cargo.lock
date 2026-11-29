@@ -3178,7 +3178,7 @@ dependencies = [
 
 [[package]]
 name = "pandora-cli"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "anstyle",
  "anyhow",
@@ -3193,7 +3193,7 @@ dependencies = [
 
 [[package]]
 name = "pandora-core"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "anyhow",
  "argon2",
@@ -3220,7 +3220,7 @@ dependencies = [
 
 [[package]]
 name = "pandora-gui"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "anyhow",
  "eframe",
@@ -3232,7 +3232,7 @@ dependencies = [
 
 [[package]]
 name = "pandora-tui"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "anyhow",
  "crossterm",
