@@ -16,8 +16,6 @@ pub fn delete(config: &Config, launcher: Launcher, game_name: &str, backup_id: &
         bail!("Not a valid backup id: {backup_id}...");
     }
 
-    // Use the game's own name when it can be found, so a backup made by ID
-    // can be deleted by name too.
     let folder =
         find_game(config, launcher, game_name).map_or_else(|_| game_name.to_string(), |g| g.name);
 
@@ -120,7 +118,6 @@ pub fn export(config: &Config, dst: &Path) -> Result<PathBuf> {
             };
             let name = relative.to_string_lossy().replace('\\', "/");
 
-            // The safety copies are of no use on another machine.
             if name.contains("auto_") {
                 continue;
             }
@@ -136,9 +133,17 @@ pub fn export(config: &Config, dst: &Path) -> Result<PathBuf> {
     Ok(dst.to_path_buf())
 }
 
+/// The largest backup pack [`import`] accepts, and the most it may expand to.
+const MAX_PACK_SIZE: u64 = 8 * 1024 * 1024 * 1024;
+const MAX_PACK_TOTAL: u64 = 16 * 1024 * 1024 * 1024;
+
 /// Unpack an archive made by [`export`] into the backup folder.
 ///
 /// Files that are already there are left alone, so nothing is lost.
+///
+/// The pack is read as untrusted input: it is size-limited, must hold only
+/// regular files beneath the backup folder, and is copied with the same
+/// private permissions as a fresh backup. Only use it for local packs.
 pub fn import(config: &Config, src: &Path) -> Result<usize> {
     let configured_base = backup_root(config);
     let base = canonicalize_with_missing_leaf(&configured_base).ok_or_else(|| {
@@ -149,28 +154,33 @@ pub fn import(config: &Config, src: &Path) -> Result<usize> {
     })?;
     crate::file::create_private_dir(&base)?;
 
-    let temp = tempfile::tempdir()?;
-    archive::unzip_file(src, temp.path())?;
+    let size = fs::metadata(src)?.len();
+    if size > MAX_PACK_SIZE {
+        bail!("Backup pack is larger than the {MAX_PACK_SIZE} byte limit...");
+    }
+
+    let mut zip = zip::ZipArchive::new(fs::File::open(src)?)?;
+    if zip.len() > archive::MAX_ARCHIVE_ENTRIES {
+        bail!("Backup pack has too many entries...");
+    }
 
     let mut count = 0usize;
+    let mut total = 0u64;
 
-    for entry in walkdir::WalkDir::new(temp.path())
-        .into_iter()
-        .filter_map(std::result::Result::ok)
-    {
-        let path = entry.path();
-        let Ok(metadata) = fs::symlink_metadata(path) else {
-            continue;
+    for index in 0..zip.len() {
+        let mut member = zip.by_index(index)?;
+        let name = member.name()?.to_string();
+        let Some(relative) = member.enclosed_name() else {
+            bail!("Backup pack contains an unsafe path: {name}...");
         };
-        if !metadata.is_file() {
+        if member.is_dir() {
             continue;
         }
+        if member.is_symlink() {
+            bail!("Backup pack contains a symbolic link: {name}...");
+        }
 
-        let Ok(relative) = path.strip_prefix(temp.path()) else {
-            continue;
-        };
-
-        let target = base.join(relative);
+        let target = base.join(&relative);
         if target.exists() {
             continue;
         }
@@ -193,8 +203,11 @@ pub fn import(config: &Config, src: &Path) -> Result<usize> {
         if let Some(parent) = target.parent() {
             crate::file::create_private_dir(parent)?;
         }
-        fs::copy(path, &target)?;
-        crate::file::restrict(&target)?;
+        let mut file = crate::file::create_private_file(&target)?;
+        let budget = MAX_PACK_TOTAL.saturating_sub(total);
+        let copied = archive::copy_limited(&mut member, &mut file, budget)
+            .with_context(|| format!("Backup pack member '{name}' is too large..."))?;
+        total = total.saturating_add(copied);
         count += 1;
     }
 
@@ -234,7 +247,6 @@ pub fn trash_backup(
     crate::file::replace_file(&archive, &target)
         .with_context(|| format!("Failed to move {} to the trash...", archive.display()))?;
 
-    // The checksum file goes with it.
     let sidecar = sidecar_path(&archive);
     if sidecar.exists() {
         let _ = fs::rename(&sidecar, sidecar_path(&target));
@@ -285,7 +297,6 @@ pub(super) fn backup_root(config: &Config) -> PathBuf {
     crate::config::env_path(&["PANDORA_BACKUP_PATH", "PANDORA_BACKUP_DIR"])
         .or_else(|| config.paths.backup_dir.clone())
         .unwrap_or_else(|| {
-            // The same place the settings point to by default.
             dirs::data_local_dir()
                 .map_or_else(|| PathBuf::from("backups"), |d| d.join("pandora/backups"))
         })

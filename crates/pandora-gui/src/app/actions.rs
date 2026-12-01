@@ -54,8 +54,6 @@ impl App {
             return;
         }
 
-        // The typed password moves into the job, and the job's copy is wiped
-        // when the job drops it. The prompt is left empty either way.
         let password = std::mem::take(&mut self.password);
         self.action = None;
 
@@ -90,7 +88,6 @@ impl App {
                 keep_plaintext,
                 password.as_deref().map(String::as_str),
             );
-            // `password` is dropped here, which wipes it.
             let _ = tx.send(match result {
                 Ok(_) => JobResult::Action(format!("Backed up {game}.")),
                 Err(error) => JobResult::Failed(format!("Backup failed: {error}")),
@@ -126,7 +123,6 @@ impl App {
                 decrypt,
                 password.as_deref().map(String::as_str),
             );
-            // `password` is dropped here, which wipes it.
             let _ = tx.send(match result {
                 Ok(report) => JobResult::Action(report.unverified_warning().map_or_else(
                     || format!("Restored {game}."),

@@ -12,7 +12,7 @@ pub fn print_json<T: Serialize>(value: &T) -> Result<()> {
     Ok(())
 }
 
-/// Ask for a password, or read `PANDORA_PASSWORD`. Blank is not allowed.
+/// Ask for a password, or read `PANDORA_PASSWORD_FILE`. Blank is not allowed.
 ///
 /// The password is returned unchanged, so it may start or end with a space.
 pub fn prompt_password(label: &str) -> Result<Zeroizing<String>> {

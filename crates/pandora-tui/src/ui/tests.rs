@@ -17,7 +17,6 @@ mod key_hint_tests {
                 "{screen:?} must offer quit: {hints}"
             );
         }
-        // Every screen except the dashboard can go back, and says so the same way.
         for screen in [Screen::Launchers, Screen::Games, Screen::Actions] {
             assert!(
                 key_hints(screen).contains("[Esc] back"),
@@ -28,7 +27,6 @@ mod key_hint_tests {
 
     #[test]
     fn the_same_key_is_worded_the_same_everywhere() {
-        // The old footer said "Esc/b" on one screen and "Esc" on another.
         for screen in [Screen::Launchers, Screen::Games, Screen::Actions] {
             assert!(!key_hints(screen).contains("Esc/b"));
         }

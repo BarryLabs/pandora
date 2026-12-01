@@ -6,7 +6,6 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let now = Instant::now();
 
-        // Move the animations along, and see if any of them are still going.
         self.animations.step(now);
         let pulse = self.pulse.value();
 
@@ -18,11 +17,8 @@ impl eframe::App for App {
                 self.pulse.set_target(target, now);
             }
             self.pulse.step(now);
-            // Something is happening, so another frame is needed.
             ui.ctx().request_repaint();
         } else {
-            // Nothing is happening. The window can sleep until the user does
-            // something.
             ui.ctx().request_repaint_after(Duration::from_millis(500));
         }
 
@@ -30,7 +26,6 @@ impl eframe::App for App {
 
         ui.ctx().set_visuals(self.visuals());
 
-        // The box: everything lives inside it.
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -41,7 +36,6 @@ impl eframe::App for App {
                 self.draw_box(ui, pulse);
             });
 
-        // The settings and password prompt float over the window.
         self.draw_settings(ui);
         self.draw_action_window(ui);
     }
@@ -86,7 +80,6 @@ impl App {
                 if std::mem::take(&mut self.focus_password) {
                     response.request_focus();
                 }
-                // Enter submits, the way a form does.
                 if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     submit = true;
                 }
@@ -134,26 +127,41 @@ impl App {
     }
 
     /// Open the settings window, with the folder the backups go in filled in.
+    ///
+    /// The folder is only filled in the first time. Opening the window again
+    /// keeps what was typed, so closing it by accident does not throw away a
+    /// half-typed path.
     pub fn open_settings(&mut self) {
-        if let Some(dir) = self.backup_dir() {
+        if self.settings.backup_dir.is_empty()
+            && let Some(dir) = self.backup_dir()
+        {
             self.settings.backup_dir = dir.to_string_lossy().to_string();
         }
 
         self.settings.open = true;
     }
 
+    /// Open the settings window, or close it when it is already open.
+    ///
+    /// The button is a switch, so the same button that opened the window puts
+    /// it away again.
+    pub fn toggle_settings(&mut self) {
+        if self.settings.open {
+            self.settings.open = false;
+        } else {
+            self.open_settings();
+        }
+    }
+
     /// Draw the box, and everything in it.
     pub fn draw_box(&mut self, ui: &mut egui::Ui, pulse: f32) {
         let palette = self.palette;
 
-        // The box is the whole window, with a hair of room around it.
         let area = ui.available_rect_before_wrap().shrink(2.0);
 
-        // The inside of the box.
         ui.painter()
             .rect_filled(area, egui::CornerRadius::same(14), palette.surface);
 
-        // The light on its edge.
         ui.painter().rect_stroke(
             area,
             egui::CornerRadius::same(14),
@@ -161,11 +169,9 @@ impl App {
             egui::StrokeKind::Inside,
         );
 
-        // The contents, inside the box.
         let inner = area.shrink(18.0);
 
         ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
-            // The heading, with the light on it.
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new("Pandora")
@@ -183,23 +189,26 @@ impl App {
                         );
                         ui.add_space(12.0);
                     }
-                    if ui
-                        .button(RichText::new("Settings").color(palette.muted).size(12.0))
-                        .clicked()
-                    {
-                        self.open_settings();
+                    let colour = if self.settings.open {
+                        palette.text
+                    } else {
+                        palette.muted
+                    };
+
+                    let response = ui.button(RichText::new("Settings").color(colour).size(12.0));
+
+                    if response.clicked() {
+                        self.toggle_settings();
                     }
                 });
             });
 
             ui.add_space(12.0);
 
-            // The search bar and the shape buttons.
             self.draw_bar(ui);
             self.draw_shapes(ui);
             ui.add_space(10.0);
 
-            // The shape of the interface, in the room that is left.
             let rest = ui.available_rect_before_wrap();
             self.draw_shape(ui, rest);
         });

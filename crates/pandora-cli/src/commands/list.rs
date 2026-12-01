@@ -1,8 +1,9 @@
 use super::shared::print_json;
 use super::style;
+use crate::args::OutputFormat;
 use anyhow::Result;
-use clap::ValueEnum;
-use pandora_core::cli::{Launcher, OutputFormat};
+use pandora_core::cli::Launcher;
+use pandora_core::cli::all_launchers;
 use pandora_core::config::Config;
 use pandora_core::launchers::Presence;
 use serde::Serialize;
@@ -43,7 +44,7 @@ pub fn run(
         return one_launcher(launcher, format, quiet, config);
     }
 
-    let rows: Vec<ListedLauncher> = Launcher::value_variants()
+    let rows: Vec<ListedLauncher> = all_launchers()
         .iter()
         .map(|l| describe(*l, config))
         .filter(|row| all || row.state == "found")
@@ -172,8 +173,6 @@ fn one_launcher(
     quiet: bool,
     config: &Config,
 ) -> Result<()> {
-    // Say why there is nothing before looking for games, so the message is the
-    // same as the one `pandora list --all` gives.
     let row = describe(launcher, config);
     if row.state != "found" && format == OutputFormat::Text {
         let reason = match row.state {

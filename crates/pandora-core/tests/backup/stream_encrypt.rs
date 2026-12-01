@@ -24,7 +24,6 @@ const fn cheap() -> EncryptionSettings {
 fn stream_to_file(path: &std::path::Path, data: &[u8], pass: &str, writes: usize) {
     let file = fs::File::create(path).unwrap();
     let mut enc = StreamEncryptor::new(file, pass, &cheap()).unwrap();
-    // Write in uneven pieces, so chunk boundaries fall inside writes.
     let step = (data.len() / writes).max(1);
     for piece in data.chunks(step) {
         enc.write_all(piece).unwrap();
@@ -35,7 +34,6 @@ fn stream_to_file(path: &std::path::Path, data: &[u8], pass: &str, writes: usize
 #[test]
 fn streamed_output_decrypts_with_the_existing_reader() {
     let dir = tempdir().unwrap();
-    // Three full chunks plus a partial one.
     let data: Vec<u8> = pattern(3 * CHUNK + 777);
 
     let enc = dir.path().join("stream.enc");
@@ -56,7 +54,6 @@ fn streamed_and_whole_file_encryption_agree_in_format() {
     let whole = dir.path().join("whole.enc");
     encrypt_file(&plain, &whole, "pw", &cheap()).unwrap();
 
-    // Each file read by the other side's reader.
     let streamed = dir.path().join("streamed.enc");
     stream_to_file(&streamed, &data, "pw", 1);
 
@@ -98,7 +95,6 @@ fn a_truncated_stream_is_refused() {
     let enc = dir.path().join("s.enc");
     stream_to_file(&enc, &data, "pw", 4);
 
-    // Chop the end marker and part of the last chunk off.
     let bytes = fs::read(&enc).unwrap();
     fs::write(&enc, &bytes[..bytes.len() - 100]).unwrap();
 
@@ -142,9 +138,6 @@ fn an_encrypted_backup_never_writes_a_plaintext_zip() {
     )
     .unwrap();
 
-    // The save folder itself is expected to hold plaintext; the property is
-    // about what the backup wrote. Nothing in the output may contain it, and no
-    // stray plaintext `.zip` may appear anywhere the backup could have put one.
     let mut leftovers = Vec::new();
     for entry in walk(&dir.path().join("out")).into_iter().chain(
         walk(&saves)
@@ -166,7 +159,6 @@ fn an_encrypted_backup_never_writes_a_plaintext_zip() {
         "plaintext zip left on disk: {leftovers:?}"
     );
 
-    // And it must decrypt back to a valid archive holding the save.
     let restored_zip = dir.path().join("restored.zip");
     decrypt_file(&dst, &restored_zip, "pw", &cheap()).unwrap();
     let mut zip = zip::ZipArchive::new(fs::File::open(&restored_zip).unwrap()).unwrap();

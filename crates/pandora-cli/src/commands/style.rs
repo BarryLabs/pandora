@@ -171,7 +171,6 @@ mod tests {
         ];
         let table = table(&["LAUNCHER", "GAMES", "STATE"], &rows);
         let lines: Vec<&str> = table.lines().collect();
-        // The GAMES column starts at the same place on every line.
         assert_eq!(lines[0].find("GAMES"), lines[1].find('4'));
         assert_eq!(lines[1].find('4'), lines[2].find("20"));
     }

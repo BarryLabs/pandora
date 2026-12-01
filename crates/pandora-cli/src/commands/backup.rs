@@ -34,9 +34,7 @@ pub fn run(
         only_outdated,
     } = scope;
 
-    // The settings file decides the default, and the flags decide on top.
     let encrypt = encrypt || config.backup.default_encrypt;
-    // The unlocked copy only exists when the backup is locked.
     let keep_plaintext = encrypt && (keep_plaintext || config.backup.keep_plaintext);
 
     let password = if encrypt {
@@ -47,7 +45,6 @@ pub fn run(
     let password = password.as_ref().map(|p| p.as_str());
 
     if all {
-        // The games are found once, and each one is then backed up directly.
         let games = launcher.find_games(Some(config))?;
         println!(
             "{} {} {}...",

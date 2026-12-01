@@ -23,8 +23,6 @@ impl Emulator for Vita3k {
     }
 
     fn candidate_paths() -> Vec<PathBuf> {
-        // SDL pref path (org "Vita3K", app "Vita3K"): $XDG_DATA_HOME/Vita3K/Vita3K
-        // on Linux, %APPDATA%\Vita3K\Vita3K on Windows.
         let candidates = [dirs::data_dir().map(|d| d.join("Vita3K").join("Vita3K"))];
         candidates.into_iter().flatten().collect()
     }

@@ -48,8 +48,6 @@ fn parse(xml: &str) -> Result<HashMap<String, String>> {
     let mut game: Option<Game> = None;
     let mut english = false;
     let mut reading = Reading::Nothing;
-    // Entities such as `&amp;` arrive as separate events, so the pieces are
-    // joined here and decoded once at the end.
     let mut raw = String::new();
 
     loop {

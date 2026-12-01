@@ -33,16 +33,6 @@ in {
       build-windows && build-linux-musl-x86
     '';
 
-    # Release build: Linux (static musl) and Windows (MSVC) everywhere, plus
-    # macOS (Intel and Apple Silicon) when run on a Mac.
-    #
-    # Every component is packaged on its own, so a user can download only the
-    # command line interface, only the terminal interface, or both:
-    #
-    #   pandora-v<version>-<platform>.<ext>      the command line interface
-    #   pandora-tui-v<version>-<platform>.<ext>  the terminal interface
-    #
-    # Archives and SHA256SUMS are written to dist/.
     release-build.exec = ''
       set -euo pipefail
 

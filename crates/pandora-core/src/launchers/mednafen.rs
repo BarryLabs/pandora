@@ -23,7 +23,6 @@ impl Emulator for Mednafen {
         #[cfg(target_os = "linux")]
         let candidates = [dirs::home_dir().map(|h| h.join(".mednafen"))];
 
-        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         let candidates = [dirs::home_dir().map(|h| h.join(".mednafen"))];
 

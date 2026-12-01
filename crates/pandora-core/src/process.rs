@@ -30,9 +30,6 @@ mod imp {
         let Ok(pid) = i32::try_from(pid) else {
             return false;
         };
-        // Signal zero checks that the process exists without sending anything.
-        // A process owned by someone else still exists, and says so with EPERM.
-        // The only unsafe call in this crate, and it is a read-only probe.
         #[allow(unsafe_code)]
         // SAFETY: `kill` with signal 0 performs no action on the target.
         let result = unsafe { libc::kill(pid, 0) };
@@ -52,11 +49,9 @@ mod imp {
         #[allow(unsafe_code)]
         unsafe {
             let handle = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
-            // A null handle means the process could not be opened.
             if handle == 0 {
                 return false;
             }
-            // A running process does not signal, so the wait times out.
             let running = WaitForSingleObject(handle, 0) == WAIT_TIMEOUT;
             CloseHandle(handle);
             running
@@ -75,7 +70,6 @@ mod tests {
 
     #[test]
     fn an_impossible_process_id_is_not_running() {
-        // Above the largest id any system hands out.
         assert!(!is_running(u32::MAX - 1));
     }
 }

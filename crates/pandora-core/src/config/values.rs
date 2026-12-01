@@ -40,8 +40,6 @@ impl Config {
     pub fn set_value_at(path: &std::path::Path, key: &str, value: &str) -> Result<()> {
         let mut table = Self::read_table(path)?;
 
-        // A number or a word is read as itself. Anything else has to be a
-        // quoted string, the way TOML writes it.
         let parsed: toml::Value = value
             .parse()
             .unwrap_or_else(|_| toml::Value::String(value.to_string()));

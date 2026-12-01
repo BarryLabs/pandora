@@ -192,6 +192,41 @@ The name is the path to the setting, such as `backup.retention_count` or
 `paths.steam`. The value is read as a TOML value, so `5`, `true` and
 `"somewhere"` all work.
 
+### `pandora titles`
+
+Gives games their names, instead of the IDs some launchers call them by.
+
+```sh
+pandora titles set "switch:0400486024dec000" "The Legend of Zelda: Ocarina of Time"
+pandora titles list           # every name that is known
+pandora titles list -f json   # the same, as JSON
+pandora titles unset "switch:0400486024dec000"
+pandora titles import US.en.json   # a title database made by another program
+```
+
+The key is a launcher and an ID, such as `eden:0400486024dec000`, or a family
+of launchers that read the same IDs, such as `switch`, which names a Switch
+game in `yuzu`, `citron`, `torzu` and `eden` at once. The names are kept in
+`titles.toml` beside the settings file.
+
+A whole database can be read in one go, instead of naming games one at a time.
+The Switch title database (`US.en.json`, or the file of another region and
+language, from <https://github.com/blawar/titledb>) holds an ID and a name for
+every game, and is read into `switch` names:
+
+```sh
+curl -LO https://raw.githubusercontent.com/blawar/titledb/master/US.en.json
+pandora titles import US.en.json
+```
+
+The file is read once, entry by entry, so even a large database is imported
+without loading it into memory. Names that are already set are kept, unless
+`--overwrite` is given. `--launcher <launcher>` gives the names to one
+launcher instead of to `switch`.
+
+A file in Pandora's own shape (`{"titles": {...}}`) is imported as it is,
+keeping the launchers its keys name.
+
 ### `pandora init`
 
 Writes a starter settings file, so you have something to edit.
@@ -223,11 +258,20 @@ The exit codes are:
 ## Passwords
 
 When a backup is locked, Pandora asks for the password when it needs it. To
-avoid typing it in scripts, set it in the environment:
+avoid typing it in scripts, put it in a file only you can read and point
+Pandora at the file:
 
 ```sh
-export PANDORA_PASSWORD="your password"
+umask 077
+printf '%s\n' 'your password' > ~/.config/pandora/password
+export PANDORA_PASSWORD_FILE="$HOME/.config/pandora/password"
 ```
 
-This is convenient but not very safe, because it stays in your shell history
-and can be seen by other programs. On a shared machine, type it in instead.
+The first line of the file is the password, without the line ending, so a
+password may start or end with a space. Pandora refuses a file that other
+users can read, that is a symbolic link, or that is not owned by you.
+
+Pandora does not read passwords from ordinary environment variables such as
+`PANDORA_PASSWORD`. Those are readable by other processes of the same user on
+Linux, are inherited by every child process, and get copied into crash dumps.
+Only the *path* is put in the environment, never the secret itself.

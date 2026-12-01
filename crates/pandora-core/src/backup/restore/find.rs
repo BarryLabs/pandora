@@ -60,7 +60,6 @@ pub(super) fn is_file_restore(zip_path: &Path, target: &Path) -> Result<bool> {
 
     let file = fs::File::open(zip_path)?;
     let mut archive = zip::ZipArchive::new(file)?;
-    // The manifest does not count as a save file.
     if entry_count(&archive) != 1 {
         return Ok(false);
     }

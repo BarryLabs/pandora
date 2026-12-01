@@ -3,8 +3,6 @@ use pandora_core::config::Config;
 
 /// Write a starter config file, unless there is one already.
 pub fn run() -> Result<()> {
-    // The same place every other command looks, so the environment variable
-    // for a different file is honoured.
     let config_path = Config::path()?;
     let config_dir = config_path.parent().map_or_else(
         || std::path::PathBuf::from("."),

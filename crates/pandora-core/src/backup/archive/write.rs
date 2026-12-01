@@ -8,7 +8,7 @@ use super::{
 
 /// Limits applied while extracting an archive. They prevent a small, hostile
 /// archive from filling the disk or creating an unbounded number of files.
-pub(super) const MAX_ARCHIVE_ENTRIES: usize = 100_000;
+pub const MAX_ARCHIVE_ENTRIES: usize = 100_000;
 pub(super) const MAX_ENTRY_SIZE: u64 = 4 * 1024 * 1024 * 1024;
 pub(super) const MAX_TOTAL_SIZE: u64 = 16 * 1024 * 1024 * 1024;
 
@@ -51,13 +51,16 @@ pub(super) fn write_entries<W: Write>(
     }
 
     for (name, path) in files {
-        // Each file keeps the time it was changed, so the archive says how
-        // old each save is.
         let time = fs::metadata(path)
             .and_then(|m| m.modified())
             .map_or_else(|_| zip::DateTime::default_for_write(), zip_time);
 
-        zip.start_file(name, options.last_modified_time(time))?;
+        zip.start_file(
+            name,
+            options
+                .last_modified_time(time)
+                .unix_permissions(entry_mode(path)),
+        )?;
         let mut f = fs::File::open(path)?;
         std::io::copy(&mut f, &mut zip)?;
     }
@@ -69,6 +72,19 @@ pub(super) fn write_entries<W: Write>(
     }
 
     Ok(zip.finish()?.into_inner())
+}
+
+/// The permission bits an entry gets: the file's own mode on Unix, and 0600
+/// elsewhere, so an extracted save is never more readable than the backup.
+#[cfg(unix)]
+fn entry_mode(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::symlink_metadata(path).map_or(0o600, |m| m.permissions().mode() & 0o777)
+}
+
+#[cfg(not(unix))]
+fn entry_mode(_path: &Path) -> u32 {
+    0o600
 }
 
 /// The temporary file an archive is written to, in the same folder as `dst`,

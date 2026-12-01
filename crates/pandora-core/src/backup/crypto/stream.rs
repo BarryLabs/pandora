@@ -7,7 +7,7 @@ use std::io::Write;
 
 use super::file::write_chunk;
 use super::format::{
-    CHUNK_LEN, FORMAT_V3, HEADER_LEN, KdfParams, NONCE_LEN, SALT_LEN, build_header,
+    CHUNK_LEN, FORMAT_V4, HEADER_LEN, KdfParams, NONCE_LEN, SALT_LEN, build_header,
 };
 use super::key::{cipher_for, derive_key};
 
@@ -35,7 +35,7 @@ impl<W: Write> StreamEncryptor<W> {
 
         let salt: [u8; SALT_LEN] = rand::random();
         let base_nonce: [u8; NONCE_LEN] = rand::random();
-        let header = build_header(params, FORMAT_V3);
+        let header = build_header(params, FORMAT_V4);
         let key = derive_key(password.as_bytes(), &salt, params)?;
         let cipher = cipher_for(&key)?;
 
@@ -71,7 +71,10 @@ impl<W: Write> StreamEncryptor<W> {
             &plaintext,
         )
         .map_err(|e| std::io::Error::other(e.to_string()))?;
-        self.index += 1;
+        self.index = self
+            .index
+            .checked_add(1)
+            .ok_or_else(|| std::io::Error::other("Too many encrypted chunks"))?;
         self.buf = plaintext;
         self.buf.clear();
         Ok(())
@@ -82,9 +85,15 @@ impl<W: Write> StreamEncryptor<W> {
     pub fn finish(mut self) -> Result<W> {
         self.emit_chunk()
             .context("Failed to write encrypted chunk...")?;
-        self.out
-            .write_all(&0u32.to_le_bytes())
-            .context("Failed to write end of stream...")?;
+        write_chunk(
+            &mut self.out,
+            &self.cipher,
+            &self.prefix,
+            &self.base_nonce,
+            self.index,
+            &[],
+        )
+        .context("Failed to write authenticated end of stream...")?;
         self.out
             .flush()
             .context("Failed to flush the encrypted stream...")?;
@@ -108,9 +117,6 @@ impl<W: Write> Write for StreamEncryptor<W> {
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
-        // Chunks are only written when full or at `finish`, so flushing the
-        // partial buffer would produce a different file layout. Just flush the
-        // underlying writer.
         self.out.flush()
     }
 }

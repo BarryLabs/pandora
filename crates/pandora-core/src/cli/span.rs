@@ -1,6 +1,6 @@
 //! Spans of time such as `30d` or `12h`, as typed on the command line.
 
-use super::Result;
+use anyhow::Result;
 
 /// A span of time, like `7d`, `12h`, `30m` or `2w`.
 ///

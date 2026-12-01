@@ -1,5 +1,71 @@
 # Changelog
 
+## 0.8.2
+
+### Changed
+
+- **`pandora-core` no longer depends on `clap`.** The arguments, the output
+  format and the list of launcher names on the command line live in
+  `pandora-cli`, where they belong. The engine keeps the launchers and the
+  spans of time, and an interface is free of another interface's tools.
+- **Passwords are read from a file, not the environment.**
+  `PANDORA_PASSWORD_FILE` names a file whose first line is the password. The
+  file must be private (mode `600`) and owned by the user, and is refused
+  otherwise. `PANDORA_PASSWORD` is no longer read: environment variables are
+  visible to other processes of the same user on Linux, are inherited by child
+  processes and end up in crash dumps.
+- **Locked backups use format version 4.** The end of a locked backup is now
+  authenticated, so complete chunks can no longer be removed without
+  detection. Version 3, 2 and 1 backups still open, and data after the end
+  marker is refused.
+- **Restore locks are operating system file locks.** A lock is released when
+  its process exits, however it exits, so a crash can no longer block restores
+  until the file is deleted by hand. The lock file is hidden and is no longer
+  removed by another run.
+- **Restores find backups filed under the name they were asked for**, so a
+  restore by the wrong name no longer silently picks another backup when the
+  game is not installed.
+- **Permissions are kept in archives.** A restored save keeps the mode it was
+  backed up with, instead of becoming readable by others.
+- **Opening a folder is only offered on a desktop session.** The graphical
+  interface hides the button on a headless or remote system.
+
+### Fixed
+
+- **`import` reads a pack as untrusted input.** It streams each file instead
+  of expanding the whole pack first, and refuses a pack that is too large, has
+  too many entries, contains a symbolic link, or names a file outside the
+  backup folder.
+- **An invalid anchored location in a manifest is refused** instead of falling
+  back to the absolute path inside it.
+- **`describe_restore` no longer reports a destination the restore would
+  refuse.**
+- **Symlink and duplicate entries in a backup archive are refused.**
+
+### New
+
+- **Eden, for Switch and Switch 2 saves.** Saves are found per profile, under
+  `nand/user/save/`, including a portable install's `user` folder. A game
+  played by more than one profile gets one entry per profile, told apart by
+  the profile in its name. The folders of the forks built from Eden's sources,
+  Lichii and Fritchii, are looked for as well.
+- **`pandora titles` names games that a launcher calls by ID.** `titles set`,
+  `titles list` and `titles unset` write the same `titles.toml` that was
+  already read, so there is no need to edit the file by hand. A name given to
+  `switch` names a game in `yuzu`, `citron`, `torzu` and `eden` at once,
+  because they read the same title IDs.
+- **`pandora titles import` reads another program's title database**, such as
+  the Switch database's `US.en.json`, so every game can be named without being
+  named one at a time. The file is read entry by entry, so a large database is
+  imported without being held in memory, and names that are already set are
+  kept unless `--overwrite` is given.
+- **`docs/format.md`** describes the archive and encryption formats, so a
+  backup can be read without Pandora.
+- **A format test** reads a backup written by hand from that document, and
+  checks a locked backup made by Pandora round-trips.
+- **The terminal interface can back up every game of a launcher** with `b`,
+  and reports the reason for each failure.
+
 ## 0.8.1
 
 ### Fixed

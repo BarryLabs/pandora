@@ -45,16 +45,16 @@ fn prune_removes_old_backups_respecting_retention() -> anyhow::Result<()> {
         "20240117_120000",
         "20240118_120000",
     ] {
-        create_backup_entry(temp.path(), Launcher::Xemu, "EEPROM", id, false);
+        create_backup_entry(temp.path(), Launcher::Xemu, "Xemu", id, false);
     }
 
-    let removed = prune(&config, Launcher::Xemu, "EEPROM", 2, false)?;
+    let removed = prune(&config, Launcher::Xemu, "Xemu", 2, false)?;
 
     assert_eq!(removed.len(), 2);
     assert!(removed.contains(&"20240115_120000".to_string()));
     assert!(removed.contains(&"20240116_120000".to_string()));
 
-    let remaining = pandora_core::backup::list_backups(&config, Launcher::Xemu, "EEPROM")?;
+    let remaining = pandora_core::backup::list_backups(&config, Launcher::Xemu, "Xemu")?;
     assert_eq!(remaining.len(), 2);
 
     Ok(())
@@ -66,14 +66,14 @@ fn prune_dry_run_does_not_delete_anything() -> anyhow::Result<()> {
     let config = make_test_config(temp.path());
 
     for id in ["20240115_120000", "20240116_120000", "20240117_120000"] {
-        create_backup_entry(temp.path(), Launcher::Xemu, "EEPROM", id, false);
+        create_backup_entry(temp.path(), Launcher::Xemu, "Xemu", id, false);
     }
 
-    let removed = prune(&config, Launcher::Xemu, "EEPROM", 1, true)?;
+    let removed = prune(&config, Launcher::Xemu, "Xemu", 1, true)?;
 
     assert_eq!(removed.len(), 2);
 
-    let remaining = pandora_core::backup::list_backups(&config, Launcher::Xemu, "EEPROM")?;
+    let remaining = pandora_core::backup::list_backups(&config, Launcher::Xemu, "Xemu")?;
     assert_eq!(remaining.len(), 3);
 
     Ok(())
@@ -84,41 +84,33 @@ fn a_backup_that_exists_plaintext_and_encrypted_counts_once() -> anyhow::Result<
     let temp = tempfile::tempdir()?;
     let config = make_test_config(temp.path());
 
-    // The same backup, kept both as plaintext and as an encrypted copy.
     create_backup_entry(
         temp.path(),
         Launcher::Xemu,
-        "EEPROM",
+        "Xemu",
         "20240115_120000",
         false,
     );
+    create_backup_entry(temp.path(), Launcher::Xemu, "Xemu", "20240115_120000", true);
     create_backup_entry(
         temp.path(),
         Launcher::Xemu,
-        "EEPROM",
-        "20240115_120000",
-        true,
-    );
-    create_backup_entry(
-        temp.path(),
-        Launcher::Xemu,
-        "EEPROM",
+        "Xemu",
         "20240116_120000",
         false,
     );
 
-    let backups = pandora_core::backup::list_backups(&config, Launcher::Xemu, "EEPROM")?;
+    let backups = pandora_core::backup::list_backups(&config, Launcher::Xemu, "Xemu")?;
     assert_eq!(backups.len(), 2, "One logical backup per id...");
     assert!(
         backups.iter().any(|b| b.encrypted),
         "The encrypted copy is the canonical one..."
     );
 
-    // With a retention of one, the older backup goes away entirely.
-    let removed = prune(&config, Launcher::Xemu, "EEPROM", 1, false)?;
+    let removed = prune(&config, Launcher::Xemu, "Xemu", 1, false)?;
     assert_eq!(removed, vec!["20240115_120000".to_string()]);
 
-    let dir = temp.path().join("xemu").join("EEPROM");
+    let dir = temp.path().join("xemu").join("Xemu");
     assert!(!dir.join("20240115_120000.zip").exists());
     assert!(!dir.join("20240115_120000.zip.enc").exists());
 

@@ -1,7 +1,8 @@
 use super::shared::print_json;
+use crate::args::OutputFormat;
 use anyhow::Result;
 use pandora_core::backup::integrity::ChecksumStatus;
-use pandora_core::cli::{Launcher, OutputFormat};
+use pandora_core::cli::Launcher;
 use pandora_core::config::Config;
 use serde::Serialize;
 
@@ -73,7 +74,6 @@ pub fn run(
         }
     }
 
-    // A broken backup is worth a different exit code.
     if broken > 0 {
         std::process::exit(crate::code::CORRUPT);
     }

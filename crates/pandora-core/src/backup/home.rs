@@ -20,8 +20,6 @@ pub fn is_within_home(path: &Path) -> bool {
         return false;
     }
 
-    // The lexical check above rejects `..` escapes. The canonical check also
-    // rejects paths that leave home through a symlinked directory.
     let Ok(canonical_home) = home.canonicalize() else {
         return false;
     };

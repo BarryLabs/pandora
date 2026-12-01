@@ -47,6 +47,7 @@ pub(super) fn key_hints(screen: Screen) -> String {
         Screen::Launchers => &[
             ("↑↓", "choose"),
             ("Enter", "open"),
+            ("b", "back up all"),
             ("t", "theme"),
             ("Esc", "back"),
             ("q", "quit"),

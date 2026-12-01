@@ -48,6 +48,7 @@ pub struct EmulatorPaths {
     pub citron: Option<PathBuf>,
     pub dolphin: Option<PathBuf>,
     pub duckstation: Option<PathBuf>,
+    pub eden: Option<PathBuf>,
     pub flycast: Option<PathBuf>,
     pub lutris: Option<PathBuf>,
     pub bottles: Option<PathBuf>,
@@ -85,6 +86,7 @@ impl Default for EmulatorPaths {
             citron: None,
             dolphin: None,
             duckstation: None,
+            eden: None,
             flycast: None,
             lutris: None,
             bottles: None,
@@ -313,7 +315,6 @@ fn default_steam_path() -> Option<PathBuf> {
         dirs::home_dir().map(|h| h.join("Library/Application Support/Steam"))
     }
 
-    // On Windows Steam can be on any drive, so there is nothing to guess.
     #[cfg(target_os = "windows")]
     {
         None

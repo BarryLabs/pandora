@@ -88,7 +88,6 @@ fn env_path_prefers_current_name_and_falls_back_to_old_name() {
     unsafe { std::env::set_var(new, "/new") };
     assert_eq!(env_path(&[new, old]), Some(PathBuf::from("/new")));
 
-    // An empty value counts as unset.
     unsafe { std::env::set_var(new, "") };
     assert_eq!(env_path(&[new, old]), Some(PathBuf::from("/old")));
 
@@ -118,7 +117,6 @@ fn the_title_database_next_to_the_config_file_is_read() -> anyhow::Result<()> {
         Some("Counter-Strike 2")
     );
 
-    // The JSON form works too.
     fs::remove_file(dir.path().join("titles.toml"))?;
     fs::write(
         dir.path().join("titles.json"),
@@ -160,7 +158,6 @@ fn settings_can_be_changed_without_an_editor() -> anyhow::Result<()> {
         Some("/games/steam".to_string())
     );
 
-    // The other settings are still there.
     assert!(Config::unset_value_at(&path, "backup.retention_count")?);
     assert!(Config::get_value_at(&path, "backup.retention_count")?.is_none());
     assert!(!Config::unset_value_at(&path, "backup.retention_count")?);
@@ -194,25 +191,24 @@ fn a_span_of_time_is_understood() {
 
     assert_eq!(
         Span::from_str("7d").unwrap().0,
-        std::time::Duration::from_secs(7 * 24 * 60 * 60)
+        std::time::Duration::from_hours(7 * 24)
     );
     assert_eq!(
         Span::from_str("2w").unwrap().0,
-        std::time::Duration::from_secs(2 * 7 * 24 * 60 * 60)
+        std::time::Duration::from_hours(2 * 7 * 24)
     );
     assert_eq!(
         Span::from_str("12h").unwrap().0,
-        std::time::Duration::from_secs(12 * 60 * 60)
+        std::time::Duration::from_hours(12)
     );
     assert_eq!(
         Span::from_str("30m").unwrap().0,
-        std::time::Duration::from_secs(30 * 60)
+        std::time::Duration::from_mins(30)
     );
 
-    // A plain number is a number of days.
     assert_eq!(
         Span::from_str("3").unwrap().0,
-        std::time::Duration::from_secs(3 * 24 * 60 * 60)
+        std::time::Duration::from_hours(3 * 24)
     );
 
     assert!(Span::from_str("").is_err());
@@ -236,7 +232,6 @@ fn the_saves_setting_points_pandora_at_the_saves() -> anyhow::Result<()> {
 
     let config = Config::from_file(&path)?;
 
-    // A game the launcher knows nothing about is added.
     let games = Launcher::Lutris.find_games(Some(&config))?;
     assert_eq!(games.len(), 1);
     assert_eq!(games[0].name, "Some Game");
@@ -260,7 +255,6 @@ fn a_save_setting_can_be_changed_without_an_editor() -> anyhow::Result<()> {
         "the setting was written as: {text}"
     );
 
-    // A number is still read as a number.
     Config::set_value_at(&path, "backup.retention_count", "5")?;
     let config = Config::from_file(&path)?;
     assert_eq!(config.backup.retention_count, Some(5));

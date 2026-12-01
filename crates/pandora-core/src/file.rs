@@ -62,18 +62,15 @@ pub fn safe_name(name: &str) -> String {
         })
         .collect();
 
-    // "." and ".." would point at another folder.
     let cleaned = match cleaned.as_str() {
         "." | ".." => cleaned.replace('.', "_"),
         _ => cleaned,
     };
 
-    // A name that is left with nothing is no use to anyone.
     if cleaned.is_empty() {
         return "_".to_string();
     }
 
-    // Windows does not allow a name to end in a dot or a space.
     let trimmed = cleaned.trim_end_matches(['.', ' ']).to_string();
 
     if is_windows_reserved(&trimmed) {

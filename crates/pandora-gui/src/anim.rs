@@ -95,8 +95,6 @@ impl Anim {
     ///
     /// The movement starts now, if it was not already moving.
     pub fn set_target(&mut self, target: f32, now: std::time::Instant) {
-        // The targets are whole numbers of pixels, so an exact comparison is
-        // the right one here.
         if (target - self.target).abs() < f32::EPSILON {
             return;
         }
@@ -142,8 +140,6 @@ impl Anim {
             return false;
         }
 
-        // The value moves from where it was to where it is going, so the
-        // easing is applied to the whole distance and not to what is left.
         let eased = self.ease.apply(elapsed / length);
         self.current = (self.target - self.from).mul_add(eased, self.from);
         true
@@ -177,8 +173,6 @@ impl Animations {
     ///
     /// Returns true while any of them are still moving.
     pub fn step(&mut self, now: std::time::Instant) -> bool {
-        // Every animation is stepped, even after one is found to be moving,
-        // so they all stay in step with each other.
         let mut moving = false;
         for item in &mut self.items {
             moving |= item.step(now);
@@ -200,12 +194,10 @@ mod tests {
         animation.set_target(1.0, start);
         assert!(animation.is_moving());
 
-        // Half way through, it is on its way but not there.
         animation.step(start + Duration::from_millis(50));
         assert!(animation.is_moving());
         assert!(animation.value() > 0.0 && animation.value() < 1.0);
 
-        // At the end, it is there and it stops.
         animation.step(start + Duration::from_millis(100));
         assert!(!animation.is_moving());
         assert_eq!(animation.value(), 1.0);
@@ -225,12 +217,9 @@ mod tests {
         for ease in [Ease::In, Ease::Out, Ease::InOut] {
             assert!((ease.apply(0.0) - 0.0).abs() < f32::EPSILON);
             assert!((ease.apply(1.0) - 1.0).abs() < f32::EPSILON);
-            // It always moves forwards.
             assert!(ease.apply(0.5) > ease.apply(0.25));
         }
 
-        // The curve that starts and ends slowly is in the middle at the
-        // halfway point.
         assert!((Ease::InOut.apply(0.5) - 0.5).abs() < 0.01);
     }
 }

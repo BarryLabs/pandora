@@ -15,19 +15,18 @@ fn xemu_config(root: &std::path::Path) -> Config {
 
 #[test]
 fn backup_writes_a_timestamped_archive_in_the_game_folder() -> anyhow::Result<()> {
-    // Stop an environment override from redirecting discovery elsewhere.
     unsafe { std::env::remove_var("XEMU_PATH") };
 
     let temp = tempfile::tempdir()?;
     let config = xemu_config(temp.path());
     fs::create_dir_all(config.paths.xemu.as_ref().unwrap())?;
     fs::write(
-        config.paths.xemu.as_ref().unwrap().join("eeprom.bin"),
+        config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2"),
         "save",
     )?;
 
     let archive =
-        pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+        pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
 
     assert_eq!(
         archive.parent(),
@@ -37,7 +36,7 @@ fn backup_writes_a_timestamped_archive_in_the_game_folder() -> anyhow::Result<()
                 .backup_dir
                 .as_ref()
                 .unwrap()
-                .join("xemu/EEPROM")
+                .join("xemu/Xemu")
                 .as_path()
         )
     );
@@ -60,14 +59,14 @@ fn backup_and_restore_return_the_save_to_its_original_contents() -> anyhow::Resu
 
     let temp = tempfile::tempdir()?;
     let config = xemu_config(temp.path());
-    let save = config.paths.xemu.as_ref().unwrap().join("eeprom.bin");
+    let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
     fs::create_dir_all(save.parent().unwrap())?;
     fs::write(&save, "original save")?;
 
-    pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+    pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
     fs::write(&save, "modified save")?;
 
-    pandora_core::backup::restore(&config, Launcher::Xemu, "EEPROM", None, false, None)?;
+    pandora_core::backup::restore(&config, Launcher::Xemu, "Xemu", None, false, None)?;
 
     assert_eq!(fs::read_to_string(&save)?, "original save");
 
@@ -81,19 +80,19 @@ fn two_backups_in_the_same_second_do_not_overwrite_each_other() -> anyhow::Resul
 
     let temp = tempfile::tempdir()?;
     let config = xemu_config(temp.path());
-    let save = config.paths.xemu.as_ref().unwrap().join("eeprom.bin");
+    let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
     fs::create_dir_all(save.parent().unwrap())?;
     fs::write(&save, "one")?;
 
     let first =
-        pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+        pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
     fs::write(&save, "two")?;
     let second =
-        pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+        pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
 
     assert_ne!(first, second, "the second backup wrote over the first");
     assert_eq!(
-        pandora_core::backup::list_backups(&config, Launcher::Xemu, "EEPROM")?.len(),
+        pandora_core::backup::list_backups(&config, Launcher::Xemu, "Xemu")?.len(),
         2
     );
 
@@ -107,16 +106,16 @@ fn the_newest_backup_is_the_one_made_last() -> anyhow::Result<()> {
 
     let temp = tempfile::tempdir()?;
     let config = xemu_config(temp.path());
-    let save = config.paths.xemu.as_ref().unwrap().join("eeprom.bin");
+    let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
     fs::create_dir_all(save.parent().unwrap())?;
     fs::write(&save, "one")?;
 
-    pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+    pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
     fs::write(&save, "two")?;
     let second =
-        pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+        pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
 
-    pandora_core::backup::restore(&config, Launcher::Xemu, "EEPROM", None, false, None)?;
+    pandora_core::backup::restore(&config, Launcher::Xemu, "Xemu", None, false, None)?;
 
     assert_eq!(
         fs::read_to_string(&save)?,

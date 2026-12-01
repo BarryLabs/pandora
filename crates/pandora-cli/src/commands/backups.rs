@@ -1,9 +1,10 @@
 use super::shared::{human_bytes, print_json};
 use super::style;
+use crate::args::OutputFormat;
 use anyhow::Result;
-use clap::ValueEnum;
 use pandora_core::Game;
-use pandora_core::cli::{Launcher, OutputFormat};
+use pandora_core::cli::Launcher;
+use pandora_core::cli::all_launchers;
 use pandora_core::config::Config;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -43,8 +44,6 @@ pub fn run(
     };
 
     let games: Vec<Game> = match game {
-        // The game's own name is used for the folder, so a backup made by ID
-        // is still found when it is asked for by name.
         Some(name) => vec![
             pandora_core::backup::find_game(config, launcher, &name).unwrap_or(Game {
                 name,
@@ -126,14 +125,14 @@ pub fn run(
 fn overview(format: OutputFormat, quiet: bool, config: &Config) -> Result<()> {
     let mut lines = Vec::new();
 
-    for launcher in Launcher::value_variants() {
+    for launcher in all_launchers() {
         let Ok(games) = launcher.find_games(Some(config)) else {
             continue;
         };
         let mut backup_count = 0usize;
         let mut games_with_backups = 0usize;
         for g in &games {
-            let count = pandora_core::backup::list_backups(config, *launcher, &g.name)
+            let count = pandora_core::backup::list_backups(config, launcher, &g.name)
                 .map_or(0, |b| b.len());
             backup_count += count;
             if count > 0 {

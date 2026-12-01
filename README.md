@@ -6,7 +6,9 @@
 
 **Keep your game saves safe. Move them anywhere.**
 
+![TUI Demonstration](assets/tui-demo.gif)
 
+![GUI Demonstration](assets/gui-demo.mp4)
 
 </div>
 
@@ -15,13 +17,14 @@ you can move to a new computer, lend a friend your laptop, or just sleep at
 night knowing your progress is not one bad disk away from gone.
 
 - **Nothing gets lost.** Every backup is checked, and every restore is undoable.
-- **Everything in one place.** Saves, screenshots, mods, cheats and settings, all
-  backed up the same way.
+- **One place for your saves.** Pandora backs up the save paths it discovers;
+  coverage of screenshots, mods, cheats and settings varies by launcher and
+  is still being expanded.
 - **Passwords if you want them.** Lock a backup with a password so nobody else
   can read it.
-- **Works everywhere.** Linux, macOS, Windows and the BSDs. Some emulators
-  keep their saves in different places on different systems, so Pandora looks
-  in all of them.
+- **Cross-platform.** Pandora supports Linux, macOS, Windows and the BSDs.
+  Launcher discovery and save locations vary by platform; check what it finds
+  with `pandora list` before relying on a backup.
 
 ## Get it
 
@@ -49,9 +52,16 @@ from a script.
 
 ## What it knows
 
-Pandora reads the saves of 30 launchers and emulators, including Steam,
+Pandora reads the saves of 31 launchers and emulators, including Steam,
 RetroArch, Dolphin, Cemu, Yuzu, PCSX2, RPCS3, Lutris, Bottles, MAME and more.
 The full list is in [docs/launchers.md](docs/launchers.md).
+
+## How it works
+
+Backups are plain ZIP archives with a small JSON manifest inside, and locked
+backups are those archives encrypted with ChaCha20-Poly1305. The format is
+written down in [docs/format.md](docs/format.md), so you can read a backup
+without Pandora, and so it can be checked when it changes.
 
 ## License
 

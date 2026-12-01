@@ -31,7 +31,6 @@ impl Emulator for RetroArch {
         #[cfg(target_os = "windows")]
         let candidates = [dirs::config_dir().map(|d| d.join("RetroArch"))];
 
-        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         let candidates = [dirs::config_dir().map(|d| d.join("RetroArch"))];
 
@@ -62,7 +61,6 @@ impl Emulator for RetroArch {
             }
 
             if entry.file_type()?.is_dir() {
-                // A sorted core folder, e.g. saves/Gambatte/Pokemon Red.sav.
                 let core = file_name;
                 for save in fs::read_dir(&path)? {
                     let save = save?;

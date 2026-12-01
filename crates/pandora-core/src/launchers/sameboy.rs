@@ -26,7 +26,6 @@ impl Emulator for SameBoy {
     }
 
     fn candidate_paths() -> Vec<PathBuf> {
-        // No default location: SameBoy saves beside each ROM.
         Vec::new()
     }
 
@@ -38,7 +37,6 @@ impl Emulator for SameBoy {
         let mut games = Vec::new();
 
         for entry in WalkDir::new(base).max_depth(MAX_DEPTH).follow_links(false) {
-            // An unreadable folder should not stop the whole library scan.
             let Ok(entry) = entry else { continue };
             if !entry.file_type().is_file() || !path_has_extension(entry.path(), "sav") {
                 continue;

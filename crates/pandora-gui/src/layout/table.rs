@@ -68,7 +68,6 @@ pub(super) type Cells = [Cell; 6];
 /// the columns would not line up. The heading and the rows both go through
 /// here, so they always do.
 pub(super) fn table_line(ui: &mut egui::Ui, cells: Cells, height: f32) {
-    // The cells sit side by side, from the left.
     ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
         for cell in cells {
             let (rect, _) =
@@ -99,8 +98,6 @@ impl App {
     pub(super) fn draw_table_shape(&mut self, ui: &mut egui::Ui, _area: egui::Rect) {
         let palette = self.palette;
 
-        // The buttons that go with the table. They act on every game, so they
-        // sit above it rather than beside a single row.
         ui.horizontal(|ui| {
             let back_up = egui::Button::new(
                 RichText::new("Back up everything")
@@ -126,11 +123,9 @@ impl App {
 
         ui.add_space(12.0);
 
-        // The room the table has, and the columns that fit in it.
         let room = ui.available_rect_before_wrap();
         let columns = Columns::for_width(room.width());
 
-        // The heading.
         table_line(
             ui,
             [
@@ -156,11 +151,6 @@ impl App {
             })
             .collect();
 
-        // The games, in the room that is left below the buttons.
-        //
-        // Only the rows that are on the screen are made. With a few hundred
-        // games, making all of them every frame would cost more than the
-        // rest of the window put together.
         let room = ui.available_rect_before_wrap();
         let row_height = 22.0;
 

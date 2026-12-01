@@ -38,8 +38,6 @@ impl App {
 
         self.games = launcher.find_games(Some(&self.config)).unwrap_or_default();
 
-        // Games that have backups but are not installed are added too, so
-        // their saves can be put back.
         for (other, name) in backup::games_with_backups(&self.config).unwrap_or_default() {
             if other != launcher || self.games.iter().any(|g| g.name == name) {
                 continue;
@@ -197,16 +195,13 @@ impl App {
 
     pub(crate) fn select(&mut self) {
         match self.screen {
-            Screen::Dashboard => {
-                // Go straight to the game that is picked, if there is one.
-                match self.dashboard.items.get(self.dashboard_selected) {
-                    Some(item) => {
-                        let (launcher, game) = (item.launcher, item.game.clone());
-                        self.jump_to(launcher, &game);
-                    }
-                    None => self.screen = Screen::Launchers,
+            Screen::Dashboard => match self.dashboard.items.get(self.dashboard_selected) {
+                Some(item) => {
+                    let (launcher, game) = (item.launcher, item.game.clone());
+                    self.jump_to(launcher, &game);
                 }
-            }
+                None => self.screen = Screen::Launchers,
+            },
             Screen::Launchers => {
                 self.load_games();
                 if !self.games.is_empty() {

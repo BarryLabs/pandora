@@ -12,6 +12,7 @@ Pandora can back up the saves of 31 launchers and emulators.
 | Citron | Switch | `nand/user/save/` |
 | Dolphin | GameCube, Wii, GBA | Each GameCube save, Wii title and GBA save |
 | DuckStation | PS1 | Memory cards, save states, BIOS, settings |
+| Eden | Switch, Switch 2 | `nand/user/save/` |
 | Flycast | Dreamcast, NAOMI | The `data/` folder |
 | Lutris | Linux, Wine games | The save folders inside the Wine prefix |
 | MAME | Arcade | NVRAM, in `nvram/` |
@@ -54,6 +55,16 @@ and point `paths.ares` at it.
 MAME's NVRAM lives in `nvram/`. Pandora looks in `~/.mame`, which is a common
 habit rather than a MAME default. If you changed `nvram_directory` in
 `mame.ini`, set `paths.mame` to the folder that holds `nvram/`.
+
+### Eden
+
+Eden's own folder is found on its own, and so are the folders of the forks
+built from its sources, which keep the same layout under their own names:
+`lichii` and `fritchii` beside `eden`.
+
+A portable install keeps its data in a `user` folder beside the executable,
+which Pandora has no way to guess: set `paths.eden`, or `EDEN_PATH`, to the
+folder that holds `user`.
 
 ### Mesen
 

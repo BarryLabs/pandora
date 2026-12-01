@@ -36,7 +36,6 @@ impl Emulator for Xemu {
             c
         };
 
-        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         let candidates =
             [dirs::home_dir().map(|h| h.join("Library/Application Support/xemu/xemu"))];
@@ -56,18 +55,9 @@ impl Emulator for Xemu {
     fn find_games(base: &Path, _config: Option<&Config>) -> Result<Vec<Game>> {
         let mut games = Vec::new();
 
-        // xemu stores everything inside its data directory: EEPROM, hard disk
-        // image, and config. Saves live inside the HDD image, so we back up the
-        // whole directory as one unit.
-        for (name, rel) in [
-            ("EEPROM", "eeprom.bin"),
-            ("HardDisk", "xbox_hdd.qcow2"),
-            ("Config", "xemu.toml"),
-        ] {
-            let p = base.join(rel);
-            if p.exists() {
-                games.push(Game::new(name, p));
-            }
+        let p = base.join("xbox_hdd.qcow2");
+        if p.exists() {
+            games.push(Game::new("Xemu", p));
         }
 
         Ok(games)

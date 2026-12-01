@@ -20,18 +20,25 @@ pub fn unzip_file(src: &Path, dst: &Path) -> Result<()> {
     }
 
     let mut total_size = 0u64;
+    let mut seen = std::collections::HashSet::new();
     for i in 0..archive.len() {
         let mut file = archive.by_index(i)?;
         let name = file.name()?.to_string();
 
-        // The declared size in the header can be a lie, so the limits are
-        // enforced on the bytes actually produced while copying.
         let relative = file
             .enclosed_name()
             .ok_or_else(|| anyhow::anyhow!("Backup archive contains an unsafe path: {name}"))?;
 
         if relative.to_string_lossy() == super::manifest::MANIFEST_NAME {
             continue;
+        }
+        // Do not allow ambiguous names or non-regular entries in an archive
+        // that will eventually be applied to the user's filesystem.
+        if !seen.insert(relative.clone()) {
+            anyhow::bail!("Backup archive contains duplicate path: {name}");
+        }
+        if file.is_symlink() {
+            anyhow::bail!("Backup archive contains a symbolic link: {name}");
         }
 
         let outpath = dst.join(relative);
@@ -43,13 +50,14 @@ pub fn unzip_file(src: &Path, dst: &Path) -> Result<()> {
                 fs::create_dir_all(parent)?;
             }
             let mut outfile = fs::File::create(&outpath)?;
+            if let Some(mode) = file.unix_mode() {
+                let _ = set_mode(&outfile, mode);
+            }
             let budget = MAX_TOTAL_SIZE.saturating_sub(total_size);
             let written = copy_limited(&mut file, &mut outfile, MAX_ENTRY_SIZE.min(budget))
                 .with_context(|| format!("Backup archive entry '{name}' is too large or expands past the size limit..."))?;
             total_size = total_size.saturating_add(written);
 
-            // The file keeps the time it was changed, so a restored save
-            // looks the way it did.
             if let Some(time) = file.last_modified().and_then(entry_time) {
                 let _ = outfile.set_times(fs::FileTimes::new().set_modified(time));
             }
@@ -58,9 +66,21 @@ pub fn unzip_file(src: &Path, dst: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Give an extracted file the permission bits recorded in the archive.
+#[cfg(unix)]
+fn set_mode(file: &fs::File, mode: u32) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    file.set_permissions(fs::Permissions::from_mode(mode & 0o777))
+}
+
+#[cfg(not(unix))]
+fn set_mode(_file: &fs::File, _mode: u32) -> std::io::Result<()> {
+    Ok(())
+}
+
 /// Copy at most `limit` bytes. Going over the limit is an error, so a
 /// decompression bomb stops as soon as it crosses the line.
-pub(super) fn copy_limited(
+pub fn copy_limited(
     reader: &mut impl std::io::Read,
     writer: &mut impl Write,
     limit: u64,

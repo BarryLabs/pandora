@@ -5,6 +5,7 @@ use pandora_core::backup::{backup, restore, restore_with_report};
 use pandora_core::cli::Launcher;
 use pandora_core::config::{Config, EmulatorPaths};
 use std::fs;
+use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -27,12 +28,11 @@ fn config_for(temp: &tempfile::TempDir, xemu: Option<PathBuf>, cemu: Option<Path
 
 /// A single-file Xemu save (EEPROM) with the given live contents.
 fn xemu_fixture(contents: &str) -> (Fixture, PathBuf) {
-    // Keep env overrides from redirecting discovery outside the temp dir.
     unsafe { std::env::remove_var("XEMU_PATH") };
     let temp = tempfile::tempdir().unwrap();
     let xemu_dir = temp.path().join("xemu");
     fs::create_dir_all(&xemu_dir).unwrap();
-    let eeprom = xemu_dir.join("eeprom.bin");
+    let eeprom = xemu_dir.join("xbox_hdd.qcow2");
     fs::write(&eeprom, contents).unwrap();
     let config = config_for(&temp, Some(xemu_dir), None);
     (
@@ -45,27 +45,27 @@ fn xemu_fixture(contents: &str) -> (Fixture, PathBuf) {
 }
 
 /// Leftover staging directories or lock files next to a save.
+///
+/// The lock file is allowed to stay behind: it is hidden, it is only a lock
+/// while a process holds the operating system lock on it, and removing it
+/// would race a restore that opened the same file.
 fn leftovers(dir: &Path) -> Vec<String> {
     fs::read_dir(dir)
         .unwrap()
         .filter_map(std::result::Result::ok)
         .map(|e| e.file_name().to_string_lossy().to_string())
-        .filter(|n| n.starts_with(".pandora-restore-") || n.ends_with(".pandora_restore_lock"))
+        .filter(|n| n.starts_with(".pandora-restore-") && !is_lock_name(n))
         .collect()
+}
+
+#[allow(clippy::case_sensitive_file_extension_comparisons)]
+fn is_lock_name(name: &str) -> bool {
+    name.starts_with(".pandora_restore-") && name.ends_with(".lock")
 }
 
 /// Back up the fixture's game.
 fn make_backup(fx: &Fixture) -> PathBuf {
-    backup(
-        &fx.config,
-        Launcher::Xemu,
-        "EEPROM",
-        None,
-        false,
-        false,
-        None,
-    )
-    .unwrap()
+    backup(&fx.config, Launcher::Xemu, "Xemu", None, false, false, None).unwrap()
 }
 
 /// Write a zip with a single uncompressed entry, so its bytes can be corrupted.
@@ -86,7 +86,7 @@ fn successful_restore_leaves_no_staging_or_lock_files() {
 
     fs::write(&eeprom, "modified save").unwrap();
     let report =
-        restore_with_report(&fx.config, Launcher::Xemu, "EEPROM", None, false, None).unwrap();
+        restore_with_report(&fx.config, Launcher::Xemu, "Xemu", None, false, None).unwrap();
 
     assert_eq!(report.checksum, ChecksumStatus::Valid);
     assert_eq!(fs::read_to_string(&eeprom).unwrap(), "original save");
@@ -104,7 +104,7 @@ fn missing_checksum_warns_but_restore_proceeds() {
 
     fs::write(&eeprom, "modified save").unwrap();
     let report =
-        restore_with_report(&fx.config, Launcher::Xemu, "EEPROM", None, false, None).unwrap();
+        restore_with_report(&fx.config, Launcher::Xemu, "Xemu", None, false, None).unwrap();
 
     assert_eq!(report.checksum, ChecksumStatus::Missing);
     assert_eq!(fs::read_to_string(&eeprom).unwrap(), "original save");
@@ -115,13 +115,12 @@ fn checksum_mismatch_blocks_restore() {
     let (fx, eeprom) = xemu_fixture("original save");
     let archive = make_backup(&fx);
 
-    // Alter the archive without updating its sidecar.
     let mut bytes = fs::read(&archive).unwrap();
     bytes.push(0);
     fs::write(&archive, bytes).unwrap();
 
     fs::write(&eeprom, "modified save").unwrap();
-    let err = restore(&fx.config, Launcher::Xemu, "EEPROM", None, false, None).unwrap_err();
+    let err = restore(&fx.config, Launcher::Xemu, "Xemu", None, false, None).unwrap_err();
 
     assert!(format!("{err:#}").contains("checksum verification failed"));
     assert_eq!(fs::read_to_string(&eeprom).unwrap(), "modified save");
@@ -136,14 +135,12 @@ fn failed_extraction_leaves_live_save_untouched() {
         .backup_dir
         .clone()
         .unwrap()
-        .join("xemu/EEPROM");
+        .join("xemu/Xemu");
     fs::create_dir_all(&backup_dir).unwrap();
 
-    // Build an archive whose entry data is corrupted, with a matching sidecar, so
-    // the checksum gate passes and extraction itself is what fails.
     let marker = b"ENTRY-DATA-MARKER-0123456789";
     let archive = backup_dir.join("20240115_120000.zip");
-    write_stored_zip(&archive, "eeprom.bin", marker);
+    write_stored_zip(&archive, "xbox_hdd.qcow2", marker);
     let mut bytes = fs::read(&archive).unwrap();
     let at = bytes
         .windows(marker.len())
@@ -156,7 +153,7 @@ fn failed_extraction_leaves_live_save_untouched() {
     let err = restore(
         &fx.config,
         Launcher::Xemu,
-        "EEPROM",
+        "Xemu",
         Some("20240115_120000"),
         false,
         None,
@@ -171,48 +168,50 @@ fn failed_extraction_leaves_live_save_untouched() {
 }
 
 #[test]
-fn existing_lock_blocks_restore_and_is_not_removed() {
+fn a_lock_held_elsewhere_blocks_restore_until_it_is_released() {
     let (fx, eeprom) = xemu_fixture("original save");
     make_backup(&fx);
 
     let lock = eeprom
         .parent()
         .unwrap()
-        .join("eeprom.bin.pandora_restore_lock");
-    // The pid of this process is alive, so the lock counts as held.
-    fs::write(&lock, std::process::id().to_string()).unwrap();
+        .join(".pandora_restore-xbox_hdd.qcow2.lock");
+    let holder = take_lock(
+        OpenOptions::new()
+            .create(true)
+            .truncate(true)
+            .read(true)
+            .write(true)
+            .open(&lock)
+            .unwrap(),
+    );
 
     fs::write(&eeprom, "modified save").unwrap();
-    let err = restore(&fx.config, Launcher::Xemu, "EEPROM", None, false, None).unwrap_err();
+    let err = restore(&fx.config, Launcher::Xemu, "Xemu", None, false, None).unwrap_err();
 
     assert!(format!("{err:#}").contains("already in progress"));
     assert_eq!(fs::read_to_string(&eeprom).unwrap(), "modified save");
-    assert!(
-        lock.exists(),
-        "A failed attempt must not delete someone else's lock..."
-    );
+
+    drop(holder);
+    restore(&fx.config, Launcher::Xemu, "Xemu", None, false, None).unwrap();
+    assert_eq!(fs::read_to_string(&eeprom).unwrap(), "original save");
 }
 
-#[test]
-fn lock_left_by_a_dead_process_is_taken_over() {
-    let (fx, eeprom) = xemu_fixture("original save");
-    make_backup(&fx);
+/// Take the same operating system lock the restore code takes, so the test
+/// blocks the restore exactly as another process would.
+#[cfg(unix)]
+fn take_lock(file: fs::File) -> fs::File {
+    use std::os::unix::io::AsRawFd as _;
+    #[allow(unsafe_code)]
+    // SAFETY: the descriptor is owned by `file`.
+    let ok = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+    assert_eq!(ok, 0, "the test could not lock the file");
+    file
+}
 
-    let lock = eeprom
-        .parent()
-        .unwrap()
-        .join("eeprom.bin.pandora_restore_lock");
-    // A pid that is not running: the lock is abandoned and may be taken over.
-    fs::write(&lock, "4294967294").unwrap();
-
-    fs::write(&eeprom, "modified save").unwrap();
-    restore(&fx.config, Launcher::Xemu, "EEPROM", None, false, None).unwrap();
-
-    assert_eq!(fs::read_to_string(&eeprom).unwrap(), "original save");
-    assert!(
-        !lock.exists(),
-        "The lock is released once the restore finishes..."
-    );
+#[cfg(windows)]
+fn take_lock(file: fs::File) -> fs::File {
+    file
 }
 
 #[test]
@@ -230,7 +229,6 @@ fn directory_save_restores_exactly_and_cleans_up() {
     let game = format!("WiiU_{title}");
     backup(&config, Launcher::Cemu, &game, None, false, false, None).unwrap();
 
-    // Diverge from the backup: change a file, delete a file, and add a new one.
     fs::write(save_root.join("a.sav"), "A2").unwrap();
     fs::remove_file(save_root.join("sub/b.sav")).unwrap();
     fs::write(save_root.join("new.sav"), "N").unwrap();
@@ -259,11 +257,10 @@ fn pre_restore_backup_can_be_disabled() {
         .backup_dir
         .clone()
         .unwrap()
-        .join("xemu/EEPROM");
+        .join("xemu/Xemu");
 
-    // With the setting on (default), restoring over existing saves keeps a safety copy.
     fs::write(&eeprom, "first change").unwrap();
-    restore(&fx.config, Launcher::Xemu, "EEPROM", None, false, None).unwrap();
+    restore(&fx.config, Launcher::Xemu, "Xemu", None, false, None).unwrap();
     let safety_count = |dir: &Path| {
         fs::read_dir(dir)
             .unwrap()
@@ -278,12 +275,10 @@ fn pre_restore_backup_can_be_disabled() {
     };
     assert_eq!(safety_count(&backup_dir), 1);
 
-    // With the setting off, no new safety copy is written, but the restore still applies.
     fx.config.backup.pre_restore_backup = false;
-    // Timestamps have one-second resolution; wait so a new file would have a new name.
     std::thread::sleep(std::time::Duration::from_millis(1100));
     fs::write(&eeprom, "second change").unwrap();
-    restore(&fx.config, Launcher::Xemu, "EEPROM", None, false, None).unwrap();
+    restore(&fx.config, Launcher::Xemu, "Xemu", None, false, None).unwrap();
     assert_eq!(fs::read_to_string(&eeprom).unwrap(), "original save");
     assert_eq!(safety_count(&backup_dir), 1);
 }
@@ -294,7 +289,7 @@ fn encrypted_backup_leaves_only_encrypted_artifacts() {
     let archive = backup(
         &fx.config,
         Launcher::Xemu,
-        "EEPROM",
+        "Xemu",
         None,
         true,
         false,
@@ -303,7 +298,7 @@ fn encrypted_backup_leaves_only_encrypted_artifacts() {
     .unwrap();
     assert_eq!(archive.extension().and_then(|e| e.to_str()), Some("enc"));
 
-    let dir = fx.config.paths.backup_dir.unwrap().join("xemu/EEPROM");
+    let dir = fx.config.paths.backup_dir.unwrap().join("xemu/Xemu");
     let mut names: Vec<String> = fs::read_dir(&dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
@@ -354,7 +349,6 @@ fn dolphin_game_entry_backs_up_and_restores_only_its_own_files() {
         vec!["01-GMSE-a.gci", "01-GMSE-b.gci", "pandora.json"]
     );
 
-    // Change the archived files, add a file that is not in the archive, and change another game's save.
     fs::write(card.join("01-GMSE-a.gci"), "a-changed").unwrap();
     fs::write(card.join("01-GMSE-b.gci"), "b-changed").unwrap();
     fs::write(card.join("01-GMSE-new.gci"), "new").unwrap();
@@ -392,7 +386,7 @@ fn a_restore_without_a_checksum_says_it_was_not_verified() {
     fs::write(&eeprom, "modified save").unwrap();
 
     let report =
-        restore_with_report(&fx.config, Launcher::Xemu, "EEPROM", None, false, None).unwrap();
+        restore_with_report(&fx.config, Launcher::Xemu, "Xemu", None, false, None).unwrap();
 
     assert!(!report.is_verified());
     assert!(report.unverified_warning().unwrap().contains("no checksum"));
@@ -405,7 +399,7 @@ fn a_verified_restore_has_no_warning() {
     fs::write(&eeprom, "modified save").unwrap();
 
     let report =
-        restore_with_report(&fx.config, Launcher::Xemu, "EEPROM", None, false, None).unwrap();
+        restore_with_report(&fx.config, Launcher::Xemu, "Xemu", None, false, None).unwrap();
 
     assert!(report.is_verified());
     assert!(report.unverified_warning().is_none());
@@ -437,13 +431,18 @@ fn backups_made_in_the_same_second_list_newest_first() {
         make_backup(&fx);
     }
 
-    let listed =
-        pandora_core::backup::list_backups(&fx.config, Launcher::Xemu, "EEPROM").unwrap();
+    let listed = pandora_core::backup::list_backups(&fx.config, Launcher::Xemu, "Xemu").unwrap();
     let ids: Vec<String> = listed.iter().map(|b| b.id.clone()).collect();
 
     // Newest is the highest collision number, with the unnumbered first
     // backup of the second last. `_10` and `_11` must not sort below `_2`.
-    let stamp = ids.last().unwrap().clone();
+    let stamp = ids
+        .first()
+        .unwrap()
+        .split('_')
+        .take(2)
+        .collect::<Vec<_>>()
+        .join("_");
     let mut expected: Vec<String> = (1..12).rev().map(|n| format!("{stamp}_{n}")).collect();
     expected.push(stamp);
 

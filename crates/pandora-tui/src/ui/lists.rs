@@ -149,7 +149,6 @@ impl App {
             .iter()
             .filter_map(|index| self.games.get(*index))
             .map(|g| {
-                // A game that is not installed can still be restored.
                 if g.save_path.as_os_str().is_empty() {
                     ListItem::new(format!("{} (not installed)", g.name))
                 } else {

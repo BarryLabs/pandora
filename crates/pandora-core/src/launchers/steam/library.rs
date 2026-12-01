@@ -103,8 +103,6 @@ pub(super) fn discover_all_libraries_from(base: &Path) -> Result<Vec<Game>> {
         add_library(lib);
     }
 
-    // Drives people mount by hand, and the places removable disks appear.
-    // Linux and FreeBSD both keep these in the same spots.
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     {
         #[cfg(target_os = "linux")]
@@ -143,8 +141,6 @@ pub(super) fn discover_all_libraries_from(base: &Path) -> Result<Vec<Game>> {
         }
     }
 
-    // UNTESTED: written without access to a Mac. Verify before relying on it.
-
     #[cfg(target_os = "macos")]
     {
         let home = dirs::home_dir().unwrap_or_default();
@@ -156,8 +152,6 @@ pub(super) fn discover_all_libraries_from(base: &Path) -> Result<Vec<Game>> {
         }
     }
 
-    // On the other systems, the libraries are looked for under the home
-    // folder.
     #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let home = dirs::home_dir().unwrap_or_default();

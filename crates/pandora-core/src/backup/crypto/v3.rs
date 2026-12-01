@@ -1,9 +1,9 @@
-//! Reading the current format, version 3.
+//! Reading the chunked formats, versions 3 and 4.
 
 use anyhow::{Context, Result, anyhow, bail};
 use chacha20poly1305::aead::{Aead, Payload};
 use std::fs::File;
-use std::io::{BufReader, BufWriter, Write};
+use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
 
 use super::file::parent_of;
@@ -16,6 +16,7 @@ pub(super) fn decrypt_v3(
     dst: &Path,
     password: &str,
     header: &[u8; HEADER_LEN],
+    authenticated_end: bool,
 ) -> Result<()> {
     let mut salt = [0u8; SALT_LEN];
     read_exact(input, &mut salt)?;
@@ -43,7 +44,7 @@ pub(super) fn decrypt_v3(
             read_exact(input, &mut len_bytes)?;
             let len = u32::from_le_bytes(len_bytes) as usize;
 
-            if len == 0 {
+            if len == 0 && !authenticated_end {
                 break;
             }
 
@@ -67,11 +68,19 @@ pub(super) fn decrypt_v3(
                 )
                 .map_err(|_| anyhow!("Decryption failed..."))?;
 
+            if len == 0 {
+                break;
+            }
             out.write_all(&plaintext)
                 .context("Failed to write chunk...")?;
-            index += 1;
+            index = index
+                .checked_add(1)
+                .context("Too many encrypted chunks...")?;
         }
 
+        if input.read(&mut [0u8; 1])? != 0 {
+            bail!("Encrypted file has trailing data...");
+        }
         out.flush()
             .context("Failed to flush the decrypted archive...")?;
     }

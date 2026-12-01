@@ -120,8 +120,6 @@ pub fn find_steam_save_folders(base: &Path, titles: Option<&TitleDb>) -> Result<
     let mut entries: Vec<SaveEntry> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
 
-    // The key has to point at one folder, so it includes the user: two
-    // people can have saves for the same game.
     let mut add = |kind: &str, suffix: &str, app_id: &str, path: PathBuf| {
         let key = format!("{kind}:{app_id}:{}", path.display());
         if seen.insert(key) {
@@ -135,8 +133,6 @@ pub fn find_steam_save_folders(base: &Path, titles: Option<&TitleDb>) -> Result<
 
     let userdata = base.join("userdata");
     if userdata.exists() {
-        // With more than one account, the label needs the user id, or the
-        // entries would look the same.
         let mut users: Vec<(String, PathBuf)> = Vec::new();
         for user_entry in std::fs::read_dir(&userdata)? {
             let user_entry = user_entry?;
@@ -158,8 +154,6 @@ pub fn find_steam_save_folders(base: &Path, titles: Option<&TitleDb>) -> Result<
                 }
                 let app_id = app_entry.file_name().to_string_lossy().to_string();
 
-                // Steam keeps its own folders here, like `config` and `ugc`.
-                // They are not games.
                 if !is_app_id(&app_id)
                     || is_steam_tool(names.get(&app_id).map_or("", String::as_str))
                 {
@@ -186,8 +180,6 @@ pub fn find_steam_save_folders(base: &Path, titles: Option<&TitleDb>) -> Result<
 
             let app_id = entry.file_name().to_string_lossy().to_string();
 
-            // `compatdata/0` holds the shared Proton files, and the Proton
-            // runtimes have prefixes of their own. Neither is a game.
             if app_id == "0" || is_steam_tool(names.get(&app_id).map_or("", String::as_str)) {
                 continue;
             }
@@ -212,7 +204,6 @@ pub fn find_steam_save_folders(base: &Path, titles: Option<&TitleDb>) -> Result<
         }
     }
 
-    // Two apps can share a label. Add the app ID to every label used more than once.
     let mut counts: HashMap<String, usize> = HashMap::new();
     for entry in &entries {
         *counts.entry(entry.label.clone()).or_insert(0) += 1;

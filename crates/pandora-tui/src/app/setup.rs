@@ -14,9 +14,6 @@ impl App {
     /// Build the interface from a settings file that is already loaded.
     #[must_use]
     pub fn with_config(config: Config) -> Self {
-        // The launchers that were found, using the same answer the command
-        // line gives. A found launcher with no games is still listed, so it
-        // does not look as though it had disappeared.
         let mut launchers = Vec::new();
         let mut broken = Vec::new();
         for &(launcher, emoji) in LAUNCHER_EMOJI {

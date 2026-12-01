@@ -24,12 +24,8 @@ impl App {
             return;
         }
 
-        // The numbers are two by two on a narrow terminal, so the labels have
-        // room to be read.
         let tile_rows: u16 = if narrow { 2 } else { 1 };
 
-        // On a short terminal the games that need attention matter more than
-        // the bar, so the bar goes.
         let constraints = if short {
             vec![Constraint::Length(3 * tile_rows), Constraint::Min(0)]
         } else {
@@ -64,8 +60,6 @@ impl App {
     pub(super) fn draw_tiles(&self, frame: &mut Frame, area: Rect, pal: &Palette, narrow: bool) {
         let dash = &self.dashboard;
 
-        // On a narrow terminal the numbers are two by two instead of four
-        // across, so the labels have room.
         let rows = Layout::default()
             .direction(Direction::Vertical)
             .constraints(if narrow {
@@ -140,8 +134,6 @@ impl App {
         let covered = total.saturating_sub(dash.without_backup);
         let percent = covered * 100 / total;
 
-        // The bar takes up half the room, so the numbers beside it can be
-        // read without the eye jumping about.
         let bar_width = ((area.width as usize) / 3).clamp(8, 28);
         let filled = bar_width * covered / total;
 
@@ -164,8 +156,6 @@ impl App {
             ),
         ])];
 
-        // One status line, worked out from both counts. It used to look only
-        // at changed saves, so it said "up to date" while games had no backup.
         let status = match (dash.without_backup, dash.changed) {
             (0, 0) => Line::from(Span::styled(
                 "          all backed up",
@@ -202,8 +192,6 @@ impl App {
         let dash = &self.dashboard;
 
         if dash.items.is_empty() {
-            // Nothing needs doing, so the panel says nothing more than the
-            // status line above it has already said.
             let block = Block::default()
                 .borders(Borders::ALL)
                 .border_type(BorderType::Rounded)

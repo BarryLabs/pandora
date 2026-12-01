@@ -7,6 +7,7 @@ use pandora_core::launchers::{
     citron::Citron,
     dolphin::Dolphin,
     duckstation::DuckStation,
+    eden::Eden,
     lutris::Lutris,
     mame::Mame,
     mednafen::Mednafen,
@@ -44,6 +45,7 @@ fn a_launcher_is_only_used_when_its_folder_is_there() {
     let cases: Vec<Case> = vec![
         ("azahar", Azahar::validate, "sdmc"),
         ("dolphin", Dolphin::validate, "GC"),
+        ("eden", Eden::validate, "nand/user/save"),
         ("lutris", Lutris::validate, "games"),
         ("mame", Mame::validate, "nvram"),
         ("mednafen", Mednafen::validate, "sav"),
@@ -154,6 +156,133 @@ fn torzu_find_games_resolves_title_db() {
 
     let games = Torzu::find_games(&base, Some(&config)).unwrap();
     assert_eq!(games[0].name, "Torzu Game [0100CCCC00000000]");
+}
+
+#[test]
+fn eden_finds_the_folders_its_forks_use() {
+    let names: Vec<String> = Eden::candidate_paths()
+        .iter()
+        .filter_map(|path| {
+            path.file_name()
+                .map(|name| name.to_string_lossy().to_string())
+        })
+        .collect();
+
+    assert!(names.iter().any(|name| name == "eden"));
+    assert!(names.iter().any(|name| name == "lichii"));
+    assert!(names.iter().any(|name| name == "fritchii"));
+}
+
+#[test]
+fn eden_find_games_detects_save_folders() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().join("eden");
+    let save = base.join("nand/user/save/0000000000000000/0100DDDD00000000");
+    fs::create_dir_all(&save).unwrap();
+    fs::write(save.join("data.bin"), "save").unwrap();
+
+    let games = Eden::find_games(&base, None).unwrap();
+    assert_eq!(games.len(), 1);
+    assert_eq!(games[0].name, "Switch_0100DDDD00000000");
+    assert_eq!(games[0].save_path, save);
+}
+
+#[test]
+fn eden_finds_the_saves_inside_a_profile() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().join("eden");
+    let save = base
+        .join("nand/user/save/0000000000000000/125D2DBAEBDEB11000296E1E1ECBF401/0100DDDD00000000");
+    fs::create_dir_all(&save).unwrap();
+    fs::write(save.join("data.bin"), "save").unwrap();
+
+    let games = Eden::find_games(&base, None).unwrap();
+    assert_eq!(games.len(), 1);
+    assert_eq!(games[0].name, "Switch_0100DDDD00000000");
+    assert_eq!(games[0].save_path, save);
+}
+
+#[test]
+fn eden_accepts_a_switch_2_title_id() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().join("eden");
+    let save = base.join("nand/user/save/0000000000000000/0400C3F00006E000");
+    fs::create_dir_all(&save).unwrap();
+
+    let games = Eden::find_games(&base, None).unwrap();
+    assert_eq!(games.len(), 1);
+    assert_eq!(games[0].name, "Switch_0400C3F00006E000");
+}
+
+#[test]
+fn eden_uses_the_title_database() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().join("eden");
+    let save = base.join("nand/user/save/0000000000000000/0100DDDD00000000");
+    fs::create_dir_all(&save).unwrap();
+
+    let mut titles = HashMap::new();
+    titles.insert("eden:0100dddd00000000".to_string(), "Eden Game".to_string());
+    let config = Config {
+        title_db: Some(TitleDb { titles }),
+        ..Default::default()
+    };
+
+    let games = Eden::find_games(&base, Some(&config)).unwrap();
+    assert_eq!(games[0].name, "Eden Game [0100DDDD00000000]");
+}
+
+#[test]
+fn eden_keeps_the_profiles_of_one_game_apart() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().join("eden");
+    let saves = base.join("nand/user/save/0000000000000000");
+
+    for profile in [
+        "00000000000000000000000000000001",
+        "125D2DBAEBDEB11000296E1E1ECBF401",
+    ] {
+        fs::create_dir_all(saves.join(profile).join("0100DDDD00000000")).unwrap();
+    }
+
+    let mut names: Vec<_> = Eden::find_games(&base, None)
+        .unwrap()
+        .into_iter()
+        .map(|game| game.name)
+        .collect();
+    names.sort();
+
+    assert_eq!(names.len(), 2);
+    assert!(names[0].contains("(profile 00000000"));
+    assert!(names[1].contains("(profile 125D2DBA"));
+}
+
+#[test]
+fn eden_finds_a_portable_install() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().join("eden");
+    let save = base.join("user/nand/user/save/0000000000000000/0100DDDD00000000");
+    fs::create_dir_all(&save).unwrap();
+
+    assert!(Eden::validate(&base));
+
+    let games = Eden::find_games(&base, None).unwrap();
+    assert_eq!(games.len(), 1);
+    assert_eq!(games[0].save_path, save);
+}
+
+#[test]
+fn eden_ignores_folders_that_are_not_titles() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().join("eden");
+    let saves = base.join("nand/user/save/0000000000000000");
+
+    fs::create_dir_all(saves.join("cache")).unwrap();
+    fs::create_dir_all(saves.join("0100DDDD00000000")).unwrap();
+
+    let games = Eden::find_games(&base, None).unwrap();
+    assert_eq!(games.len(), 1);
+    assert_eq!(games[0].name, "Switch_0100DDDD00000000");
 }
 
 #[test]
@@ -335,18 +464,17 @@ fn retroarch_ignores_hidden_files_and_missing_saves_dir() {
 }
 
 #[test]
-fn launcher_cli_names_round_trip() {
-    use clap::ValueEnum;
-    use pandora_core::cli::Launcher;
+fn launcher_names_round_trip() {
+    use pandora_core::cli::{Launcher, all_launchers};
 
-    // The name shown in output (and used in docs) must be accepted on the CLI.
-    for launcher in Launcher::value_variants() {
-        let name = launcher.to_string();
-        assert_eq!(
-            Launcher::from_str(&name, true).unwrap(),
-            *launcher,
-            "CLI rejects '{name}'..."
-        );
+    for launcher in all_launchers() {
+        for name in [launcher.to_string(), launcher.label().to_string()] {
+            assert_eq!(
+                name.parse::<Launcher>().unwrap(),
+                launcher,
+                "a launcher does not accept its own name '{name}'"
+            );
+        }
     }
 }
 
@@ -404,7 +532,6 @@ fn lutris_leaves_out_the_game_files() {
     )
     .unwrap();
 
-    // The game's own files are not saves, so nothing is offered.
     assert!(Lutris::find_games(&base, None).unwrap().is_empty());
 }
 
@@ -425,7 +552,6 @@ fn lutris_leaves_out_store_games() {
     )
     .unwrap();
 
-    // A Steam game keeps its saves with Steam.
     assert!(Lutris::find_games(&base, None).unwrap().is_empty());
 }
 
@@ -559,14 +685,11 @@ fn ares_lists_save_files_in_saves_folder() {
 
 #[test]
 fn ares_has_no_default_location() {
-    // ares keeps saves beside the ROM unless a saves folder is set, so nothing is
-    // searched automatically.
     assert_eq!(Ares::candidate_paths(), [] as [std::path::PathBuf; 0]);
 }
 
 #[test]
 fn azahar_linux_candidates_use_upstream_folder_names() {
-    // Upstream keeps Azahar data in `azahar-emu`, not `azahar`.
     let names: Vec<String> = Azahar::candidate_paths()
         .iter()
         .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))
@@ -645,7 +768,6 @@ fn steam_entries_are_named_after_the_installed_game_or_the_title_database() {
         games.iter().map(|g| &g.name).collect::<Vec<_>>()
     );
 
-    // Without an installed game, the title database is used.
     let mut titles = HashMap::new();
     titles.insert("steam:999".to_string(), "From The Database".to_string());
     fs::create_dir_all(base.join("userdata/1/999")).unwrap();
@@ -705,7 +827,6 @@ fn steam_save_entries_find_names_in_other_libraries() {
 fn dolphin_wii_titles_are_named_by_decoded_game_code() {
     let temp = tempfile::tempdir().unwrap();
     let base = temp.path().join("dolphin");
-    // 52534245 is the hex of "RSBE".
     let title = base.join("Wii/title/00010000/52534245");
     fs::create_dir_all(&title).unwrap();
 
@@ -740,7 +861,6 @@ fn dolphin_groups_gamecube_saves_by_game_code_and_names_the_group() {
         )
     );
 
-    // The title database can give the group a real name.
     let mut titles = HashMap::new();
     titles.insert(
         "dolphin:gmse".to_string(),
@@ -779,7 +899,6 @@ fn steam_find_steam_save_folders_keeps_every_user() {
     let games = steam::find_steam_save_folders(&base, None).unwrap();
     let names: Vec<&str> = games.iter().map(|g| g.name.as_str()).collect();
 
-    // Both accounts have saves for the same app, so both have to be listed.
     assert_eq!(games.len(), 2, "One entry per user and app: {names:?}");
     assert!(
         names.iter().any(|n| n.contains("user 111")),
@@ -825,7 +944,6 @@ fn steam_leaves_out_the_proton_runtimes() {
     fs::create_dir_all(steamapps.join("compatdata/3658110/pfx")).unwrap();
     fs::create_dir_all(steamapps.join("compatdata/2222/pfx")).unwrap();
 
-    // The Proton runtimes are installed, so Steam knows their names.
     for (app, name) in [
         ("1493710", "Proton Experimental"),
         ("3658110", "Proton 10.0"),
@@ -904,7 +1022,6 @@ fn bottles_leaves_out_the_game_files() {
     let bottle = base.join("bottles/Big Game");
     fs::create_dir_all(bottle.join("drive_c/Games/Big Game")).unwrap();
 
-    // The game's own files are not saves, so nothing is offered.
     assert!(Bottles::find_games(&base, None).unwrap().is_empty());
 }
 
@@ -932,26 +1049,22 @@ fn presence_reports_each_state() {
     let temp = tempfile::tempdir().unwrap();
     let config = Config {
         paths: EmulatorPaths {
-            // A folder that exists but is not an install.
             mame: Some(temp.path().to_path_buf()),
             ..Default::default()
         },
         ..Default::default()
     };
 
-    // Given, but not valid: broken.
     assert!(matches!(
         Launcher::Mame.presence(Some(&config)),
         Presence::Broken { .. }
     ));
 
-    // No default location at all: needs setup.
     assert_eq!(
         Launcher::Nestopia.presence(Some(&Config::default())),
         Presence::NeedsSetup
     );
 
-    // A default location exists but nothing is there: not found, with the checked places.
     match Launcher::Cemu.presence(None) {
         Presence::NotFound { checked } => assert_ne!(checked.len(), 0),
         Presence::Found { .. } => {}

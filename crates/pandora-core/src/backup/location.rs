@@ -102,9 +102,6 @@ impl Location {
 /// paths, drive prefixes and `..` parts are refused, so a manifest cannot
 /// point a restore outside the anchor it names.
 fn is_safe_relative(relative: &str) -> bool {
-    // A colon marks a drive on Windows and is an ordinary character elsewhere.
-    // Refusing it everywhere means a manifest means the same thing on every
-    // system, and a Windows drive cannot slip through on Linux.
     if relative.is_empty()
         || relative.starts_with('/')
         || relative.contains('\\')
@@ -124,11 +121,8 @@ mod tests {
     #[test]
     fn a_path_under_home_is_recorded_against_home() {
         let Some(home) = dirs::home_dir() else { return };
-        // A folder directly under home, which no more specific root covers.
         let path = home.join("Games").join("Saves");
         let location = Location::describe(&path);
-        // Config and data folders usually sit under home, so they win when they
-        // apply. Either way the location must resolve back to the same path.
         let location = location.expect("a path under home is always covered");
         assert_eq!(location.resolve().unwrap(), path);
     }

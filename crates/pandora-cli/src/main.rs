@@ -1,11 +1,12 @@
 //! Command-line entry point. Parses arguments, loads configuration, and
 //! dispatches to the handler for each subcommand in [`commands`].
 
+mod args;
 mod commands;
 
+use crate::args::{Cli, Commands, ConfigAction, TitlesAction};
 use anyhow::{Context, Result};
 use clap::Parser;
-use pandora_core::cli::{Cli, Commands, ConfigAction};
 use pandora_core::config::Config;
 use std::path::Path;
 
@@ -73,7 +74,6 @@ fn load_config(
         )?,
     };
 
-    // The flags win over the settings file.
     if let Some(dir) = backup_dir {
         config.paths.backup_dir = Some(dir.to_path_buf());
     }
@@ -94,14 +94,10 @@ fn run() -> Result<()> {
         command,
     } = cli;
 
-    // Colour is decided once, before anything is printed. The setting in the
-    // config file also turns it off, so it is read first when it is there.
     let configured_no_color =
         load_config(config_path.as_deref(), None, false).is_ok_and(|c| c.ui.no_color);
     commands::style::init(no_color || configured_no_color);
 
-    // The settings file is only read when a command needs it, so `pandora
-    // config` still works when the file is broken.
     let settings = || load_config(config_path.as_deref(), backup_dir.as_deref(), no_color);
 
     match command {
@@ -186,8 +182,20 @@ fn run() -> Result<()> {
         Commands::Export { file } => commands::transfer::export(&file, &settings()?),
         Commands::Import { file } => commands::transfer::import(&file, &settings()?),
         Commands::Config { show, action } => run_config(config_path.as_deref(), show, action),
+        Commands::Titles { action } => run_titles(config_path.as_deref(), &action),
         Commands::Status { format, quiet } => commands::status::run(format, quiet, &settings()?),
     }
+}
+
+/// The title name commands. The names live beside the settings file, so that
+/// is where they are looked for, whether or not the file itself is there.
+fn run_titles(config_path: Option<&Path>, action: &TitlesAction) -> Result<()> {
+    let path = match config_path {
+        Some(path) => path.to_path_buf(),
+        None => Config::path()?,
+    };
+
+    commands::titles::run(&path, action)
 }
 
 /// The settings commands.

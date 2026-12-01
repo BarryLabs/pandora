@@ -13,6 +13,7 @@ pub mod citra;
 pub mod citron;
 pub mod dolphin;
 pub mod duckstation;
+pub mod eden;
 pub mod flycast;
 pub mod lutris;
 pub mod mame;

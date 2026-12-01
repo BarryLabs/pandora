@@ -15,8 +15,6 @@ impl Emulator for Azahar {
     }
 
     fn candidate_paths() -> Vec<PathBuf> {
-        // Azahar keeps its user data in `azahar-emu`. The Flatpak app is
-        // org.azahar_emu.Azahar.
         #[cfg(target_os = "linux")]
         let candidates = [
             dirs::data_dir().map(|d| d.join("azahar-emu")),
@@ -46,7 +44,6 @@ impl Emulator for Azahar {
             c
         };
 
-        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         let candidates = [dirs::home_dir().map(|h| h.join("Library/Application Support/Azahar"))];
 
@@ -66,13 +63,10 @@ impl Emulator for Azahar {
     fn find_games(base: &Path, _config: Option<&Config>) -> Result<Vec<Game>> {
         let mut games = Vec::new();
 
-        // 3DS saves are encrypted per console, so the whole `sdmc` and `nand`
-        // folders are backed up. The per-game folders are only listed.
         let sdmc = base.join("sdmc");
         if sdmc.is_dir() {
             games.push(Game::new("SDMC", sdmc.clone()));
 
-            // List the individual title folders, if we can.
             let nintendo_3ds = sdmc.join("Nintendo 3DS");
             if nintendo_3ds.is_dir() {
                 for id0 in std::fs::read_dir(&nintendo_3ds)? {

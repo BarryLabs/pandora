@@ -33,13 +33,10 @@ impl Emulator for Bottles {
     }
 
     fn candidate_paths() -> Vec<PathBuf> {
-        // Bottles is Linux-only.
         #[cfg(target_os = "linux")]
         let candidates = [
-            // The bottles live in the data folder.
             dirs::data_dir().map(|d| d.join("bottles")),
             dirs::home_dir().map(|h| h.join(".var/app/com.bottles.Bottles/data/bottles")),
-            // Older versions kept them in the settings folder.
             dirs::config_dir().map(|d| d.join("bottles")),
         ];
 
@@ -61,14 +58,11 @@ impl Emulator for Bottles {
                 continue;
             };
 
-            // The saves inside the bottle, each one a game of its own.
             for save in crate::launchers::lutris::find_saves(&bottle, &name) {
                 let label = save
                     .file_name()
                     .map_or_else(|| name.clone(), |s| s.to_string_lossy().to_string());
 
-                // The folder is often named after the game, and saying it
-                // twice is just noise.
                 let name = if label.eq_ignore_ascii_case(&name) {
                     name.clone()
                 } else {
@@ -94,14 +88,12 @@ impl Emulator for Bottles {
 fn find_bottles(base: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
 
-    // The newer layout: versions/<version>/bottles/<bottle>.
     if let Ok(versions) = fs::read_dir(base.join("versions")) {
         for version in versions.filter_map(std::result::Result::ok) {
             collect_bottles(&version.path().join("bottles"), &mut found);
         }
     }
 
-    // The older layout: bottles/<bottle>.
     collect_bottles(&base.join("bottles"), &mut found);
 
     found.sort();
@@ -118,8 +110,6 @@ fn collect_bottles(dir: &Path, found: &mut Vec<PathBuf>) {
     for entry in entries.filter_map(std::result::Result::ok) {
         let path = entry.path();
 
-        // A bottle has a prefix in it. A portable bottle keeps the same
-        // shape, so it is found the same way.
         if path.is_dir() && path.join("drive_c").is_dir() {
             found.push(path);
         }

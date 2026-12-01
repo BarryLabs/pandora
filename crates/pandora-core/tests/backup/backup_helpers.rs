@@ -42,11 +42,9 @@ fn a_launcher_that_uses_ids_files_its_backups_under_the_id() {
     let temp = tempfile::tempdir().unwrap();
     let config = temp_config(temp.path());
 
-    // New backups go into a folder named after the ID.
     let dir = get_backup_dir(&config, Launcher::Yuzu, "Switch_0100000000010000").unwrap();
     assert_eq!(dir.file_name().unwrap(), "0100000000010000");
 
-    // The name that carries the ID leads to the same folder.
     let titled = get_backup_dir(&config, Launcher::Yuzu, "Zelda [0100000000010000]").unwrap();
     assert_eq!(dir, titled);
 }
@@ -56,7 +54,6 @@ fn backups_in_the_old_folder_are_still_found() {
     let temp = tempfile::tempdir().unwrap();
     let config = temp_config(temp.path());
 
-    // A backup from before the folders were named after the ID.
     let old = temp.path().join("yuzu/Switch_0100000000010000");
     fs::create_dir_all(&old).unwrap();
     fs::write(old.join("20240115_120000.zip"), "old").unwrap();
@@ -69,7 +66,7 @@ fn backups_in_the_old_folder_are_still_found() {
 #[test]
 fn the_locked_copy_is_preferred_when_both_copies_exist() {
     let dir = tempfile::tempdir().unwrap();
-    let base = dir.path().join("xemu/EEPROM");
+    let base = dir.path().join("xemu/Xemu");
     fs::create_dir_all(&base).unwrap();
     fs::write(base.join("20240115_120000.zip"), "").unwrap();
     fs::write(base.join("20240115_120000.zip.enc"), "").unwrap();
@@ -81,7 +78,7 @@ fn the_locked_copy_is_preferred_when_both_copies_exist() {
 #[test]
 fn a_backup_id_cannot_point_outside_the_backup_folder() {
     let dir = tempfile::tempdir().unwrap();
-    let base = dir.path().join("xemu/EEPROM");
+    let base = dir.path().join("xemu/Xemu");
     fs::create_dir_all(&base).unwrap();
     fs::write(dir.path().join("victim.zip"), "important").unwrap();
 
@@ -97,13 +94,13 @@ fn a_backup_id_cannot_point_outside_the_backup_folder() {
 fn safety_backups_and_other_files_are_not_listed() {
     let dir = tempfile::tempdir().unwrap();
     let config = temp_config(dir.path());
-    let base = get_backup_dir(&config, Launcher::Xemu, "EEPROM").unwrap();
+    let base = get_backup_dir(&config, Launcher::Xemu, "Xemu").unwrap();
     fs::write(base.join("20240118_120000.zip"), "1").unwrap();
     fs::write(base.join("20240115_120000.zip"), "2").unwrap();
     fs::write(base.join("auto_pre_restore_20240118_120000.zip"), "3").unwrap();
     fs::write(base.join("notes.txt"), "4").unwrap();
 
-    let backups = list_backups(&config, Launcher::Xemu, "EEPROM").unwrap();
+    let backups = list_backups(&config, Launcher::Xemu, "Xemu").unwrap();
     assert_eq!(
         backups.iter().map(|b| b.id.as_str()).collect::<Vec<_>>(),
         ["20240118_120000", "20240115_120000"]
@@ -114,11 +111,11 @@ fn safety_backups_and_other_files_are_not_listed() {
 fn deleting_removes_both_copies_of_a_backup() {
     let dir = tempfile::tempdir().unwrap();
     let config = temp_config(dir.path());
-    let base = get_backup_dir(&config, Launcher::Xemu, "EEPROM").unwrap();
+    let base = get_backup_dir(&config, Launcher::Xemu, "Xemu").unwrap();
     fs::write(base.join("20240115_120000.zip"), "").unwrap();
     fs::write(base.join("20240115_120000.zip.enc"), "").unwrap();
 
-    delete(&config, Launcher::Xemu, "EEPROM", "20240115_120000").unwrap();
+    delete(&config, Launcher::Xemu, "Xemu", "20240115_120000").unwrap();
 
     assert!(base.read_dir().unwrap().next().is_none());
 }
@@ -127,9 +124,9 @@ fn deleting_removes_both_copies_of_a_backup() {
 fn a_backup_id_that_is_not_a_plain_name_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let config = temp_config(dir.path());
-    let base = get_backup_dir(&config, Launcher::Xemu, "EEPROM").unwrap();
+    let base = get_backup_dir(&config, Launcher::Xemu, "Xemu").unwrap();
     fs::write(base.join("20240115_120000.zip"), "").unwrap();
 
-    assert!(delete(&config, Launcher::Xemu, "EEPROM", "../20240115_120000").is_err());
+    assert!(delete(&config, Launcher::Xemu, "Xemu", "../20240115_120000").is_err());
     assert!(base.join("20240115_120000.zip").exists());
 }

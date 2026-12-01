@@ -1,19 +1,11 @@
-//! The command line: the arguments, the launchers, and the spans of time.
+//! The launchers, and the spans of time such as `7d` or `12h`.
 //!
-//! The argument types are in `args`, the launchers in `launcher`, and the
-//! `--older-than` style time spans in `span`.
+//! The words and flags that name these on the command line live with the
+//! command line, in the `pandora-cli` crate, so the engine is free of any one
+//! interface's tools.
 
-mod args;
 mod launcher;
 mod span;
 
-pub use args::*;
 pub use launcher::*;
 pub use span::*;
-
-use std::path::PathBuf;
-
-use crate::Game;
-use crate::config::Config;
-use anyhow::Result;
-use clap::{Parser, Subcommand, ValueEnum};

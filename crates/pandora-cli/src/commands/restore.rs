@@ -37,8 +37,6 @@ pub fn run(
         bail!("Restore will overwrite current saves for '{game}'. Use --force to proceed.");
     }
 
-    // Look at the archive first, so a password is only asked for when it is
-    // really encrypted.
     let preview = pandora_core::backup::describe_restore(config, launcher, game, backup_id, None)?;
 
     if dry_run {

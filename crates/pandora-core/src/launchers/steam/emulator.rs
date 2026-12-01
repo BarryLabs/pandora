@@ -47,7 +47,6 @@ impl Emulator for Steam {
             ]);
         }
 
-        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         {
             if let Some(home) = dirs::home_dir() {
@@ -55,7 +54,6 @@ impl Emulator for Steam {
             }
         }
 
-        // The other systems keep it in the same place as Linux does.
         #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
         {
             if let Some(home) = dirs::home_dir() {

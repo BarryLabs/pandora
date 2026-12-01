@@ -37,7 +37,6 @@ impl Emulator for Dolphin {
             c
         };
 
-        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         let candidates = [dirs::home_dir().map(|h| h.join("Library/Application Support/Dolphin"))];
 
@@ -52,7 +51,6 @@ impl Emulator for Dolphin {
     }
 
     fn find_games(base: &Path, config: Option<&Config>) -> Result<Vec<Game>> {
-        // Only read the title database when there are GameCube or Wii saves to name.
         let names = if base.join("GC").is_dir() || base.join("Wii/title").is_dir() {
             dolphin_names(config)?
         } else {
@@ -161,10 +159,8 @@ fn collect_gc_saves(
         let name = entry.file_name().to_string_lossy().to_string();
 
         if name.starts_with("Card ") {
-            // A card folder directly under GC/.
             collect_gci_files(&entry.path(), &name, names, out)?;
         } else {
-            // A region folder, such as GC/USA, holding card folders.
             for card in std::fs::read_dir(entry.path())? {
                 let card = card?;
                 let card_name = card.file_name().to_string_lossy().to_string();
@@ -185,7 +181,6 @@ fn collect_gci_files(
     names: &HashMap<String, String>,
     out: &mut Vec<Found>,
 ) -> Result<()> {
-    // Keyed by game code. A file with no readable code gets its own entry.
     let mut groups: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
 
     for file in std::fs::read_dir(card)? {

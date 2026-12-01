@@ -27,7 +27,6 @@ impl Emulator for Mesen {
         #[cfg(target_os = "windows")]
         let candidates = [dirs::document_dir().map(|d| d.join("Mesen2"))];
 
-        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         let candidates = [dirs::config_dir().map(|d| d.join("Mesen2"))];
 

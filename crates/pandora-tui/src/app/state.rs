@@ -15,6 +15,7 @@ pub const LAUNCHER_EMOJI: &[(Launcher, &str)] = &[
     (Launcher::Citron, "\u{1F34B}"),
     (Launcher::Dolphin, "\u{1F42C}"),
     (Launcher::Duckstation, "\u{1F986}"),
+    (Launcher::Eden, "\u{1F331}"),
     (Launcher::Flycast, "\u{1F300}"),
     (Launcher::Lutris, "\u{1F377}"),
     (Launcher::Mame, "\u{1F3DB}\u{FE0F}"),
@@ -199,7 +200,6 @@ impl Dashboard {
             }
         }
 
-        // The games that need a backup come first, then the ones that changed.
         dashboard.items.sort_by_key(|item| match item.kind {
             ItemKind::NoBackup => 0,
             ItemKind::Changed => 1,

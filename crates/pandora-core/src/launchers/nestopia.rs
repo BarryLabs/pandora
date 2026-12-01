@@ -20,7 +20,6 @@ impl Emulator for Nestopia {
     }
 
     fn candidate_paths() -> Vec<PathBuf> {
-        // No default location can be found automatically.
         Vec::new()
     }
 

@@ -8,6 +8,23 @@ Right now Pandora backs up saves. The plan is to cover everything else a game
 puts on your disk: screenshots, mods, cheats and settings. The groundwork is
 there, since several launchers already point Pandora at those folders.
 
+## For a hosted service
+
+The local tool is ready to back up and restore on one machine. Offering it as
+a service needs work that is not in the code yet, and is tracked here so it is
+not mistaken for done:
+
+- [ ] A storage backend that keeps encrypted backups as opaque objects, with
+      the format in [format.md](format.md) as the contract
+- [ ] An authentication and authorization model for devices and accounts
+- [ ] Quotas, upload limits and per-tenant isolation
+- [ ] A documented retention and deletion guarantee
+- [ ] A "new machine" recovery test as the acceptance test for the service
+
+Until then, `pandora export` and `pandora import` move backups between your own
+machines. They are local tools: do not point them at a file you did not make
+or trust.
+
 ## Cloud storage
 
 Keep backups somewhere other than your own disk, so they survive a dead drive

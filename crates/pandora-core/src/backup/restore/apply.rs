@@ -30,7 +30,6 @@ pub(super) fn restore_selected_files(
         .parent()
         .context("Invalid save path: no parent directory...")?;
 
-    // Staged beside the target, so the moves stay on one filesystem.
     let staging = tempfile::Builder::new()
         .prefix(".pandora-restore-")
         .tempdir_in(parent)
@@ -49,7 +48,6 @@ pub(super) fn restore_selected_files(
         bail!("Backup contains no save files...");
     }
 
-    // Keep a copy of the files this restore replaces.
     if config.backup.pre_restore_backup {
         let existing: Vec<String> = names
             .iter()
@@ -66,8 +64,6 @@ pub(super) fn restore_selected_files(
         }
     }
 
-    // Move each file into place. A replaced file is moved aside first, so it
-    // can be put back if a later file fails.
     let aside = staging.path().join("old");
     fs::create_dir_all(&aside)?;
     let mut replaced: Vec<String> = Vec::new();
@@ -86,7 +82,6 @@ pub(super) fn restore_selected_files(
         }
         for name in &replaced {
             if let Err(rollback) = fs::rename(aside.join(name), target.join(name)) {
-                // Keep the staging folder so the previous files are not deleted.
                 let kept = staging.keep();
                 bail!(
                     "Restore failed ({}) and rollback failed ({}). Previous files are preserved in {}...",
@@ -143,13 +138,16 @@ pub(super) fn restore_target(
         return Ok(game.save_path.clone());
     }
 
-    // The game is not installed here, so the destination comes from the
-    // archive itself. The archive is not trusted to choose where it lands, so
-    // the destination must be inside the home folder unless the caller has
-    // given one explicitly.
     let manifest = manifest.context(
         "The game was not found, and this backup has no manifest to say where its saves go...",
     )?;
+    if manifest
+        .location
+        .as_ref()
+        .is_some_and(|loc| loc.resolve().is_none())
+    {
+        bail!("Backup manifest contains an invalid save location...");
+    }
     let destination = manifest_destination(manifest);
     if !is_within_home(&destination) {
         bail!(
@@ -204,8 +202,6 @@ pub(super) fn prepare_archive(
             Some(p) => Zeroizing::new(p.to_string()),
             None => crypto::get_password().context("Failed to get decryption password...")?,
         };
-        // The decrypted archive lives in its own folder, so it is cleaned up
-        // when the restore finishes.
         let temp = tempfile::tempdir()?;
         let temp_path = temp.path().join("backup.zip");
         crypto::decrypt_file(backup_file, &temp_path, &pass, &config.encryption)

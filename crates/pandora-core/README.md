@@ -4,7 +4,7 @@ The engine behind [Pandora](https://codeberg.org/BarryLabs/pandora), a game save
 
 This crate has no interface in it. It does everything Pandora does:
 
-- finds the save files of 30 launchers and emulators,
+- finds the save files of 31 launchers and emulators,
 - makes, restores, lists and removes backups,
 - locks backups with a password,
 - checks backups with a SHA-256 checksum for accidental corruption,

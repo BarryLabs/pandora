@@ -29,7 +29,6 @@ use crate::cli::Launcher;
 use crate::config::Config;
 use anyhow::{Context, Result, bail};
 use chrono::Local;
-use clap::ValueEnum;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -188,8 +187,6 @@ fn backup_key(launcher: Launcher, game: &str) -> String {
 /// Where the backups of a game are kept. The folder is created if needed.
 pub fn get_backup_dir(config: &Config, launcher: Launcher, game: &str) -> Result<PathBuf> {
     let path = backup_dir_path(config, launcher, game);
-    // Every folder the backups go through is made private, from the top
-    // folder down to the game's own folder.
     let root = config.paths.backup_dir.clone();
     let mut made = PathBuf::new();
     for part in path.components() {
@@ -255,8 +252,6 @@ pub fn backup_entry(
     let (zip_file, mut reservation) = match output {
         Some(output) if output.is_dir() || output.extension().is_none() => {
             fs::create_dir_all(output)?;
-            // The game is part of the name, because one folder can hold the
-            // backups of many games.
             let id = format!("{}_{timestamp}", sanitize(game));
             let reservation = unique_archive_path(output, &id, ".zip")?;
             (reservation.path().to_path_buf(), reservation)
@@ -283,8 +278,6 @@ pub fn backup_entry(
 
     let manifest = manifest::Manifest::new(launcher, entry);
 
-    // Work out the password before any archive exists, so a cancelled prompt
-    // leaves nothing behind.
     let pass = if encrypt {
         Some(match password {
             Some(p) => Zeroizing::new(p.to_string()),
@@ -296,8 +289,6 @@ pub fn backup_entry(
         None
     };
 
-    // The folder that is actually archived. A staged folder holds only the
-    // files of this game, when several games share one folder.
     let staged;
     let source: &Path = match &entry.files {
         Some(files) => {
@@ -319,7 +310,6 @@ pub fn backup_entry(
             &config.backup,
             &manifest,
         )?;
-        // The placeholder reserved for the plaintext name is no longer needed.
         drop(reservation);
         let _ = fs::remove_file(&zip_file);
         write_checksum(&enc_path).context("Failed to write the checksum for the backup...")?;
@@ -339,8 +329,6 @@ pub fn backup_entry(
         return Ok(zip_file);
     };
 
-    // Plaintext was asked for alongside the encrypted copy, so it is encrypted
-    // from the finished zip.
     let enc_path = zip_file.with_extension("zip.enc");
     crypto::encrypt_file(&zip_file, &enc_path, &pass, &config.encryption)?;
     write_checksum(&enc_path).context("Failed to write the checksum for the backup...")?;
@@ -348,7 +336,6 @@ pub fn backup_entry(
     if !keep_plaintext {
         fs::remove_file(&zip_file)
             .with_context(|| format!("Failed to remove plaintext: {}...", zip_file.display()))?;
-        // The plaintext's checksum would otherwise be left behind.
         let plain_sidecar = sidecar_path(&zip_file);
         if plain_sidecar.exists() {
             fs::remove_file(&plain_sidecar)?;

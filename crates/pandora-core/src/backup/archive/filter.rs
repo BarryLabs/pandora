@@ -8,9 +8,6 @@ pub(super) fn glob_match(pattern: &str, text: &str) -> bool {
     let pattern: Vec<char> = pattern.chars().collect();
     let text: Vec<char> = text.chars().collect();
 
-    // Greedy matching with one backtrack point: the most recent `*`. Each
-    // mismatch rewinds to just after that `*` and lets it absorb one more
-    // character. This is O(pattern * text) worst case, with no allocation.
     let (mut p, mut t) = (0usize, 0usize);
     let mut star: Option<(usize, usize)> = None;
 

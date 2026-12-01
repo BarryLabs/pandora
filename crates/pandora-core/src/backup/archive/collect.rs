@@ -8,8 +8,6 @@ pub(super) fn collect(src: &Path, settings: &BackupSettings) -> Result<(Vec<Stri
     let mut files = Vec::new();
     let mut skipped_symlinks = Vec::new();
 
-    // Resolve the root once. A user may keep their save directory behind a
-    // symlink, and that root is explicitly trusted.
     let canonical_root = src.canonicalize().with_context(|| {
         format!(
             "Failed to resolve backup source directory {}...",
@@ -17,8 +15,6 @@ pub(super) fn collect(src: &Path, settings: &BackupSettings) -> Result<(Vec<Stri
         )
     })?;
 
-    // Excluding a folder also excludes everything inside it. Symlinks are
-    // followed only when their target remains inside the backup root.
     let walker = WalkDir::new(&canonical_root)
         .follow_links(true)
         .into_iter()

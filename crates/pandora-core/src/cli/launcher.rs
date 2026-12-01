@@ -1,6 +1,9 @@
 //! The launchers and emulators Pandora knows, and what each one is called.
 
-use super::{Config, Game, PathBuf, Result, ValueEnum};
+use crate::Game;
+use crate::config::Config;
+use anyhow::Result;
+use std::path::PathBuf;
 
 /// Every launcher Pandora knows about.
 ///
@@ -8,12 +11,11 @@ use super::{Config, Game, PathBuf, Result, ValueEnum};
 /// line's own tools.
 #[must_use]
 pub fn all_launchers() -> Vec<Launcher> {
-    Launcher::value_variants().to_vec()
+    Launcher::ALL.to_vec()
 }
 
 /// The launchers and emulators Pandora knows about.
-#[derive(Clone, Copy, Debug, ValueEnum, PartialEq, Eq, PartialOrd, Ord)]
-#[value(rename_all = "lower")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Launcher {
     Ares,
     Azahar,
@@ -23,6 +25,7 @@ pub enum Launcher {
     Citron,
     Dolphin,
     Duckstation,
+    Eden,
     Flycast,
     Lutris,
     Mame,
@@ -48,6 +51,104 @@ pub enum Launcher {
 }
 
 impl Launcher {
+    /// Every launcher Pandora knows about, in the order they are listed.
+    pub const ALL: [Self; 31] = [
+        Self::Ares,
+        Self::Azahar,
+        Self::Bottles,
+        Self::Cemu,
+        Self::Citra,
+        Self::Citron,
+        Self::Dolphin,
+        Self::Duckstation,
+        Self::Eden,
+        Self::Flycast,
+        Self::Lutris,
+        Self::Mame,
+        Self::Mednafen,
+        Self::MelonDS,
+        Self::Mesen,
+        Self::Mgba,
+        Self::Mupen64Plus,
+        Self::Nestopia,
+        Self::Pcsx2,
+        Self::Ppsspp,
+        Self::RetroArch,
+        Self::Rpcs3,
+        Self::SameBoy,
+        Self::ScummVm,
+        Self::Shadps4,
+        Self::Steam,
+        Self::Torzu,
+        Self::Vita3k,
+        Self::Xemu,
+        Self::Xenia,
+        Self::Yuzu,
+    ];
+
+    /// The name this launcher is written by on the command line.
+    ///
+    /// [`Launcher::label`] is the name for people to read, which keeps the
+    /// spelling the launcher itself uses.
+    #[must_use]
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::Ares => "ares",
+            Self::Azahar => "azahar",
+            Self::Bottles => "bottles",
+            Self::Cemu => "cemu",
+            Self::Citra => "citra",
+            Self::Citron => "citron",
+            Self::Dolphin => "dolphin",
+            Self::Duckstation => "duckstation",
+            Self::Eden => "eden",
+            Self::Flycast => "flycast",
+            Self::Lutris => "lutris",
+            Self::Mame => "mame",
+            Self::Mednafen => "mednafen",
+            Self::MelonDS => "melonds",
+            Self::Mesen => "mesen",
+            Self::Mgba => "mgba",
+            Self::Mupen64Plus => "mupen64plus",
+            Self::Nestopia => "nestopia",
+            Self::Pcsx2 => "pcsx2",
+            Self::Ppsspp => "ppsspp",
+            Self::RetroArch => "retroarch",
+            Self::Rpcs3 => "rpcs3",
+            Self::SameBoy => "sameboy",
+            Self::ScummVm => "scummvm",
+            Self::Shadps4 => "shadps4",
+            Self::Steam => "steam",
+            Self::Torzu => "torzu",
+            Self::Vita3k => "vita3k",
+            Self::Xemu => "xemu",
+            Self::Xenia => "xenia",
+            Self::Yuzu => "yuzu",
+        }
+    }
+}
+
+impl std::fmt::Display for Launcher {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.slug())
+    }
+}
+
+impl std::str::FromStr for Launcher {
+    type Err = String;
+
+    /// A launcher, from the name it is written by, ignoring case.
+    fn from_str(text: &str) -> std::result::Result<Self, Self::Err> {
+        let text = text.trim();
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|launcher| launcher.slug().eq_ignore_ascii_case(text))
+            .ok_or_else(|| format!("'{text}' is not a launcher Pandora knows"))
+    }
+}
+
+impl Launcher {
     /// The name of the launcher, as people write it.
     ///
     /// The [`std::fmt::Display`] version is lower case, for the command line.
@@ -62,6 +163,7 @@ impl Launcher {
             Self::Citron => "Citron",
             Self::Dolphin => "Dolphin",
             Self::Duckstation => "Duckstation",
+            Self::Eden => "Eden",
             Self::Flycast => "Flycast",
             Self::Lutris => "Lutris",
             Self::Mame => "MAME",
@@ -88,48 +190,11 @@ impl Launcher {
     }
 }
 
-impl std::fmt::Display for Launcher {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Ares => write!(f, "ares"),
-            Self::Azahar => write!(f, "azahar"),
-            Self::Bottles => write!(f, "bottles"),
-            Self::Cemu => write!(f, "cemu"),
-            Self::Citra => write!(f, "citra"),
-            Self::Citron => write!(f, "citron"),
-            Self::Dolphin => write!(f, "dolphin"),
-            Self::Duckstation => write!(f, "duckstation"),
-            Self::Flycast => write!(f, "flycast"),
-            Self::Lutris => write!(f, "lutris"),
-            Self::Mame => write!(f, "mame"),
-            Self::Mednafen => write!(f, "mednafen"),
-            Self::MelonDS => write!(f, "melonds"),
-            Self::Mesen => write!(f, "mesen"),
-            Self::Mgba => write!(f, "mgba"),
-            Self::Mupen64Plus => write!(f, "mupen64plus"),
-            Self::Nestopia => write!(f, "nestopia"),
-            Self::Pcsx2 => write!(f, "pcsx2"),
-            Self::Ppsspp => write!(f, "ppsspp"),
-            Self::RetroArch => write!(f, "retroarch"),
-            Self::Rpcs3 => write!(f, "rpcs3"),
-            Self::SameBoy => write!(f, "sameboy"),
-            Self::ScummVm => write!(f, "scummvm"),
-            Self::Shadps4 => write!(f, "shadps4"),
-            Self::Steam => write!(f, "steam"),
-            Self::Torzu => write!(f, "torzu"),
-            Self::Vita3k => write!(f, "vita3k"),
-            Self::Xemu => write!(f, "xemu"),
-            Self::Xenia => write!(f, "xenia"),
-            Self::Yuzu => write!(f, "yuzu"),
-        }
-    }
-}
-
 impl Launcher {
     /// True if this launcher uses IDs instead of names for its game folders.
     #[must_use]
     pub const fn uses_title_db(self) -> bool {
-        matches!(self, Self::Yuzu | Self::Citron | Self::Torzu)
+        matches!(self, Self::Eden | Self::Yuzu | Self::Citron | Self::Torzu)
     }
 
     /// The ID part of a game name, for launchers that use IDs.
@@ -140,10 +205,12 @@ impl Launcher {
         }
 
         match self {
-            Self::Yuzu | Self::Citron | Self::Torzu => name.strip_prefix("Switch_").or_else(|| {
-                name.rsplit_once('[')
-                    .and_then(|(_, id)| id.strip_suffix(']'))
-            }),
+            Self::Eden | Self::Yuzu | Self::Citron | Self::Torzu => {
+                name.strip_prefix("Switch_").or_else(|| {
+                    name.rsplit_once('[')
+                        .and_then(|(_, id)| id.strip_suffix(']'))
+                })
+            }
             _ => None,
         }
     }
@@ -161,6 +228,7 @@ impl Launcher {
             Self::Citron => launchers::probe::<launchers::citron::Citron>(config),
             Self::Dolphin => launchers::probe::<launchers::dolphin::Dolphin>(config),
             Self::Duckstation => launchers::probe::<launchers::duckstation::DuckStation>(config),
+            Self::Eden => launchers::probe::<launchers::eden::Eden>(config),
             Self::Flycast => launchers::probe::<launchers::flycast::Flycast>(config),
             Self::Lutris => launchers::probe::<launchers::lutris::Lutris>(config),
             Self::Mame => launchers::probe::<launchers::mame::Mame>(config),
@@ -201,6 +269,7 @@ impl Launcher {
             Self::Duckstation => {
                 launchers::get_save_location::<launchers::duckstation::DuckStation>(config)
             }
+            Self::Eden => launchers::get_save_location::<launchers::eden::Eden>(config),
             Self::Flycast => launchers::get_save_location::<launchers::flycast::Flycast>(config),
             Self::Lutris => launchers::get_save_location::<launchers::lutris::Lutris>(config),
             Self::Mame => launchers::get_save_location::<launchers::mame::Mame>(config),
@@ -234,7 +303,6 @@ impl Launcher {
     pub fn find_games(self, config: Option<&Config>) -> Result<Vec<Game>> {
         let mut games = self.find_games_without_overrides(config)?;
 
-        // The settings file has the last word on where the saves are.
         if let Some(config) = config {
             apply_save_overrides(self, &mut games, config);
         }
@@ -257,6 +325,7 @@ impl Launcher {
             Self::Duckstation => {
                 launchers::find_games::<launchers::duckstation::DuckStation>(config)
             }
+            Self::Eden => launchers::find_games::<launchers::eden::Eden>(config),
             Self::Flycast => launchers::find_games::<launchers::flycast::Flycast>(config),
             Self::Lutris => launchers::find_games::<launchers::lutris::Lutris>(config),
             Self::Mame => launchers::find_games::<launchers::mame::Mame>(config),
@@ -304,8 +373,6 @@ fn apply_save_overrides(launcher: Launcher, games: &mut Vec<Game>, config: &Conf
             continue;
         }
 
-        // A game the launcher already found: the setting says where its
-        // saves really are.
         if let Some(game) = games
             .iter_mut()
             .find(|game| game.name.eq_ignore_ascii_case(name))
@@ -314,8 +381,6 @@ fn apply_save_overrides(launcher: Launcher, games: &mut Vec<Game>, config: &Conf
             continue;
         }
 
-        // A game the launcher did not find. It is added, so a game that is
-        // not installed can still be restored.
         let name = name.trim();
         if name.is_empty() {
             continue;

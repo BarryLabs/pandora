@@ -92,16 +92,12 @@ pub fn restore_to(
     password: Option<&str>,
     target: Option<&Path>,
 ) -> Result<RestoreReport> {
-    // The game may not be installed. The manifest inside the backup knows
-    // where the saves were.
     let found = find_game(config, launcher, game).ok();
     let name = found
         .as_ref()
         .map_or_else(|| game.to_string(), |g| g.name.clone());
 
-    // The game's own name is used, so a backup made by ID and a restore made
-    // by name still meet in the same folder.
-    let backup_dirs = backup_dirs(config, launcher, &name);
+    let backup_dirs = candidate_dirs(config, launcher, &name, game);
     let backup_dir = get_backup_dir(config, launcher, &name)?;
 
     let backup_file = pick_archive(&backup_dirs, backup_id)?;
@@ -111,30 +107,24 @@ pub fn restore_to(
     let zip_path = prepared.zip.clone();
     let checksum = prepared.checksum;
 
-    // The manifest says what went into the archive, and where the saves were.
     let manifest = manifest::read(&zip_path)
         .context("Failed to read the manifest from the backup archive...")?;
 
-    // When the caller gives a folder, the saves go inside it, even when the
-    // save is a single file.
     let into_folder = target.is_some();
 
     let target = restore_target(found.as_ref(), manifest.as_ref(), target)?;
 
-    // Some launchers keep several games in one folder. Only the files of this
-    // game are restored then.
     let game_files = found.as_ref().and_then(|g| g.files.clone()).or_else(|| {
         manifest
             .as_ref()
             .and_then(|m| m.files_for_game().map(<[String]>::to_vec))
     });
 
-    // Append rather than replace the extension, so two games never share a
-    // lock file.
-    let mut lock_name = target.as_os_str().to_owned();
-    lock_name.push(".pandora_restore_lock");
-    let lock_path = PathBuf::from(lock_name);
-    // The save folder may not exist yet, for instance on a fresh install.
+    if found.is_none() && !into_folder && !is_within_home(&target) {
+        bail!("Backup destination is outside your home folder...");
+    }
+
+    let lock_path = lock_path_for(&target);
     if let Some(parent) = lock_path.parent() {
         fs::create_dir_all(parent)
             .with_context(|| format!("Could not create {}...", parent.display()))?;
@@ -157,8 +147,6 @@ pub fn restore_to(
 
     let is_file_backup = is_file_restore(&zip_path, &target)?;
 
-    // Where the saves end up. A single file goes inside the folder the caller
-    // asked for.
     let destination = if into_folder && is_file_backup {
         let name = staged_file_name(&zip_path)?;
         fs::create_dir_all(&target)
@@ -194,10 +182,6 @@ pub fn restore_to(
         staged_root
     };
 
-    // Move the current saves into the staging directory, then move the new saves
-    // into place. Old saves are removed when `staging` drops, so only a fully
-    // successful restore discards them. If the second rename fails, the old saves
-    // are moved back.
     let had_existing = destination.exists();
     let old = staging.path().join("old");
     if had_existing {
@@ -211,7 +195,6 @@ pub fn restore_to(
 
     if let Err(e) = fs::rename(&staged, &destination) {
         if had_existing && let Err(rollback) = fs::rename(&old, &destination) {
-            // Keep the staging directory so the previous saves are not deleted.
             let kept = staging.keep();
             bail!(
                 "Restore failed ({}) and rollback failed ({}). Previous saves are preserved in {}...",
@@ -229,4 +212,38 @@ pub fn restore_to(
     }
 
     Ok(RestoreReport { checksum })
+}
+
+/// The folders a restore should look in, in order.
+///
+/// The game's own name is used first, so a backup made by ID and a restore
+/// made by name still meet in the same folder. A game that is no longer
+/// installed has no name in the settings, so the folder of the name that was
+/// asked for is tried too.
+fn candidate_dirs(config: &Config, launcher: Launcher, name: &str, asked: &str) -> Vec<PathBuf> {
+    let mut dirs = backup_dirs(config, launcher, name);
+    if name != asked {
+        for dir in backup_dirs(config, launcher, asked) {
+            if !dirs.contains(&dir) {
+                dirs.push(dir);
+            }
+        }
+    }
+    dirs
+}
+
+/// Where the lock for a save goes.
+///
+/// The lock is named after the save but is not a save itself, so it is hidden
+/// and does not look like one in the folder. It stays out of backups and
+/// listings, and needs no clean-up when a restore dies.
+fn lock_path_for(target: &Path) -> PathBuf {
+    let name = target.file_name().map_or_else(
+        || "save".to_string(),
+        |name| name.to_string_lossy().to_string(),
+    );
+    let file = std::ffi::OsString::from(format!(".pandora_restore-{name}.lock"));
+    target
+        .parent()
+        .map_or_else(|| PathBuf::from(&file), |parent| parent.join(&file))
 }

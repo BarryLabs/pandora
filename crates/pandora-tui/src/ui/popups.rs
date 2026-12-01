@@ -137,7 +137,6 @@ fn draw_confirm_popup(frame: &mut Frame, pal: &Palette, action: Action, app: &Ap
         Line::raw(""),
     ];
 
-    // Say what is about to happen, so it is not a surprise.
     if let Some(game) = app.selected_game() {
         body.push(Line::from(Span::styled(
             format!("Game: {}", game.name),

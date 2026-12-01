@@ -22,16 +22,20 @@ impl App {
     /// Draw the settings window.
     ///
     /// It floats over the window, so it can be opened and closed without
-    /// moving anything else.
+    /// moving anything else. Escape closes it, and the button that opened it
+    /// closes it again.
     pub fn draw_settings(&mut self, ui: &mut Ui) {
         if !self.settings.open {
             return;
         }
 
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            self.settings.open = false;
+            return;
+        }
+
         let palette = self.palette;
 
-        // The window is closed by the button on its corner, which needs a
-        // flag of its own to write to.
         let mut open = self.settings.open;
 
         egui::Window::new("Settings")
@@ -85,7 +89,6 @@ impl App {
     fn draw_backups(&mut self, ui: &mut Ui, palette: Palette) {
         heading(ui, palette, "Backups");
 
-        // The folder the backups go in.
         ui.horizontal(|ui| {
             ui.label(RichText::new("Folder").color(palette.muted));
 
@@ -105,7 +108,6 @@ impl App {
             }
         });
 
-        // The toggles.
         let mut encrypt = self.config.backup.default_encrypt;
         if ui.checkbox(&mut encrypt, "Encrypt new backups").changed() {
             self.config.backup.default_encrypt = encrypt;
@@ -139,7 +141,6 @@ impl App {
             );
         }
 
-        // How many backups to keep. Zero means all of them.
         ui.horizontal(|ui| {
             ui.label(RichText::new("Keep").color(palette.muted));
 
@@ -163,7 +164,6 @@ impl App {
             }
         });
 
-        // What to back up for Steam.
         ui.horizontal(|ui| {
             ui.label(RichText::new("Steam").color(palette.muted));
 
@@ -286,16 +286,43 @@ fn heading(ui: &mut Ui, palette: Palette, text: &str) {
 }
 
 /// Whether this system has a way to open a folder in a file manager.
+///
+/// The button is only offered where the program that opens folders is one the
+/// user already has: Explorer on Windows, Finder on macOS, and `xdg-open` on a
+/// desktop Linux or BSD system. A server, a container or a remote session has
+/// no desktop session, and starting a program there is not wanted.
 #[must_use]
-pub const fn can_open_folders() -> bool {
-    // Systems without a file manager opener that ships with them by default
-    // are left out.
-    cfg!(any(
+pub fn can_open_folders() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        true
+    }
+    #[cfg(target_os = "macos")]
+    {
+        true
+    }
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    {
+        has_desktop_session()
+    }
+    #[cfg(not(any(
         target_os = "windows",
         target_os = "macos",
         target_os = "linux",
         target_os = "freebsd"
-    ))
+    )))]
+    {
+        false
+    }
+}
+
+/// Whether a desktop session is running, which is what `xdg-open` needs.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn has_desktop_session() -> bool {
+    let has_display = std::env::var_os("DISPLAY").is_some_and(|d| !d.is_empty())
+        || std::env::var_os("WAYLAND_DISPLAY").is_some_and(|d| !d.is_empty());
+    let remote = std::env::var_os("SSH_CONNECTION").is_some();
+    has_display && !remote
 }
 
 /// Open a folder in the file manager.
@@ -305,11 +332,11 @@ pub const fn can_open_folders() -> bool {
 /// cannot be used to run anything else.
 fn open_folder(path: &std::path::Path) -> std::io::Result<()> {
     #[cfg(target_os = "windows")]
-    let program = "explorer";
+    let (program, separate_options) = ("explorer", false);
     #[cfg(target_os = "macos")]
-    let program = "open";
+    let (program, separate_options) = ("open", false);
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    let program = "xdg-open";
+    let (program, separate_options) = ("xdg-open", true);
     #[cfg(not(any(
         target_os = "windows",
         target_os = "macos",
@@ -330,8 +357,13 @@ fn open_folder(path: &std::path::Path) -> std::io::Result<()> {
         target_os = "linux",
         target_os = "freebsd"
     ))]
-    std::process::Command::new(program)
-        .arg(path)
-        .spawn()
-        .map(|_| ())
+    {
+        // The path is one argument and never goes through a shell, and the
+        // program is the one this build chose, so nothing else can be run.
+        let mut command = std::process::Command::new(program);
+        if separate_options {
+            command.arg("--");
+        }
+        command.arg(path).spawn().map(|_| ())
+    }
 }

@@ -43,7 +43,6 @@ impl Emulator for Flycast {
             c
         };
 
-        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         let candidates = [dirs::home_dir().map(|h| h.join("Library/Application Support/flycast"))];
 
@@ -62,11 +61,8 @@ impl Emulator for Flycast {
     fn find_games(base: &Path, _config: Option<&Config>) -> Result<Vec<Game>> {
         let mut games = Vec::new();
 
-        // Flycast keeps VMU saves, Naomi/Atomiswave EEPROM, and system files in
-        // the `data` directory. Savestates also live there by default.
         let data = base.join("data");
         if data.is_dir() {
-            // VMU saves are per-controller-port files like vmu_save_A1.bin
             for entry in std::fs::read_dir(&data)? {
                 let entry = entry?;
                 let name = entry.file_name().to_string_lossy().to_string();
@@ -75,7 +71,6 @@ impl Emulator for Flycast {
                 }
             }
 
-            // Dreamcast system data (flash + nvram)
             for (name, rel) in [("Flash", "dc/flash.bin"), ("NVRAM", "dc/nvmem.bin")] {
                 let p = data.join(rel);
                 if p.exists() {
@@ -83,14 +78,12 @@ impl Emulator for Flycast {
                 }
             }
 
-            // Savestates folder
             let states = data.join("states");
             if states.is_dir() {
                 games.push(Game::new("SaveStates", states));
             }
         }
 
-        // Config file
         for (name, rel) in [("Config", "flycast.cfg"), ("ConfigLegacy", "emu.cfg")] {
             let p = base.join(rel);
             if p.exists() {

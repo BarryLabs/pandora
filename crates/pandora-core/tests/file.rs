@@ -65,25 +65,20 @@ fn names_that_windows_keeps_for_itself_are_found() {
 
 #[test]
 fn names_are_made_to_work_everywhere() {
-    // The characters that are not allowed anywhere.
     assert_eq!(safe_name("a/b"), "a_b");
     assert_eq!(safe_name("a\\b"), "a_b");
     assert_eq!(safe_name("a:b*c?d"), "a_b_c_d");
 
-    // The folders that point somewhere else.
     assert_eq!(safe_name(".."), "__");
     assert_eq!(safe_name("."), "_");
     assert_eq!(safe_name(""), "_");
 
-    // The names Windows keeps for itself.
     assert_eq!(safe_name("CON"), "CON_");
     assert_eq!(safe_name("nul.txt"), "nul.txt_");
 
-    // The endings Windows will not have.
     assert_eq!(safe_name("game."), "game");
     assert_eq!(safe_name("game "), "game");
 
-    // The names that are fine.
     assert_eq!(safe_name("Hollow Knight"), "Hollow Knight");
     assert_eq!(safe_name("Escape from Tarkov"), "Escape from Tarkov");
 }

@@ -21,9 +21,6 @@ impl Emulator for ScummVm {
     }
 
     fn candidate_paths() -> Vec<PathBuf> {
-        // ScummVM's saves are in the data folder on every system:
-        // $XDG_DATA_HOME/scummvm/saves, %APPDATA%\ScummVM\saves, and
-        // ~/Library/Application Support/ScummVM/saves.
         let candidates = [dirs::data_dir().map(|d| d.join("scummvm/saves"))];
 
         candidates.into_iter().flatten().collect()

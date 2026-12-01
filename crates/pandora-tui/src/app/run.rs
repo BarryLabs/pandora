@@ -18,7 +18,6 @@ impl App {
                     // The popup has the key, so the shortcuts below do not apply.
                     self.handle_popup_input(key.code)?;
                 } else if self.handle_search(key.code) {
-                    // The key was used to look for a game.
                 } else {
                     match self.screen {
                         Screen::Actions => self.handle_action_keys(key.code)?,

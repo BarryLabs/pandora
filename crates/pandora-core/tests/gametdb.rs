@@ -41,7 +41,6 @@ fn gametdb_maps_codes_to_english_titles() {
     fs::write(&path, SAMPLE).unwrap();
 
     let titles = gametdb::load(&path).unwrap();
-    // The first English title for a code wins, and other languages are ignored.
     assert_eq!(
         titles.get("GMSE").map(String::as_str),
         Some("Super Mario Sunshine")

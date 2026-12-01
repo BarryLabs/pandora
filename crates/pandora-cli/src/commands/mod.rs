@@ -14,5 +14,6 @@ pub mod restore;
 pub mod shared;
 pub mod status;
 pub mod style;
+pub mod titles;
 pub mod transfer;
 pub mod verify;

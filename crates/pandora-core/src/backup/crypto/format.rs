@@ -6,6 +6,7 @@ use anyhow::{Result, bail};
 pub(super) const MAGIC: &[u8; 4] = b"PNDR";
 pub(super) const FORMAT_V2: u8 = 2;
 pub(super) const FORMAT_V3: u8 = 3;
+pub(super) const FORMAT_V4: u8 = 4;
 pub(super) const HEADER_LEN: usize = MAGIC.len() + 1 + 12;
 pub(super) const SALT_LEN: usize = 16;
 pub(super) const NONCE_LEN: usize = 12;

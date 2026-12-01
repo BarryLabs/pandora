@@ -17,7 +17,7 @@ fn app_with_a_locked_backup() -> (tempfile::TempDir, App) {
 
     let xemu = root.join("xemu");
     fs::create_dir_all(&xemu).unwrap();
-    fs::write(xemu.join("eeprom.bin"), "save").unwrap();
+    fs::write(xemu.join("xbox_hdd.qcow2"), "save").unwrap();
 
     let config = Config {
         paths: EmulatorPaths {
@@ -36,7 +36,6 @@ fn app_with_a_locked_backup() -> (tempfile::TempDir, App) {
 
     let mut app = App::with_config(config);
 
-    // Pick the launcher the test uses, then move to the game and the actions.
     let index = app
         .launchers
         .iter()
@@ -47,7 +46,6 @@ fn app_with_a_locked_backup() -> (tempfile::TempDir, App) {
     app.select();
     app.select();
 
-    // A backup that is locked with a password.
     let game = app.selected_game().expect("no game was found").clone();
     backup::backup_entry(
         &app.config,
@@ -79,7 +77,6 @@ fn wait(app: &mut App) {
 fn restoring_a_locked_backup_asks_for_the_password() {
     let (_temp, mut app) = app_with_a_locked_backup();
 
-    // Action 2 is "restore the newest backup".
     app.handle_action_keys(KeyCode::Char('2')).unwrap();
 
     assert!(
@@ -88,7 +85,6 @@ fn restoring_a_locked_backup_asks_for_the_password() {
     );
     assert_eq!(app.popup_mode, PopupMode::Decrypt);
 
-    // The password is typed into the popup.
     app.handle_popup_input(KeyCode::Char('s')).unwrap();
     app.handle_popup_input(KeyCode::Char('e')).unwrap();
     assert_eq!(app.popup_input, "se");
@@ -120,7 +116,6 @@ fn the_settings_can_make_every_backup_locked() {
     let (_temp, mut app) = app_with_a_locked_backup();
     app.config.backup.default_encrypt = true;
 
-    // Action 1 is "back up".
     app.handle_action_keys(KeyCode::Char('1')).unwrap();
 
     assert!(app.show_popup);
@@ -139,7 +134,6 @@ fn a_plain_backup_is_made_without_asking() {
     app.handle_action_keys(KeyCode::Char('1')).unwrap();
     assert_eq!(app.popup_mode, PopupMode::ConfirmEncrypt);
 
-    // "No, skip encryption".
     app.handle_popup_input(KeyCode::Char('n')).unwrap();
     wait(&mut app);
 
@@ -216,7 +210,7 @@ fn the_dashboard_shows_what_needs_doing() {
             },
             crate::app::DashboardItem {
                 launcher: Launcher::Xemu,
-                game: "EEPROM".to_string(),
+                game: "Xemu".to_string(),
                 kind: crate::app::ItemKind::Changed,
                 changed: Some(std::time::SystemTime::now() - std::time::Duration::from_secs(7200)),
             },
@@ -239,7 +233,7 @@ fn the_dashboard_shows_what_needs_doing() {
             },
         ],
         recent: vec![crate::app::RecentBackup {
-            game: "EEPROM".to_string(),
+            game: "Xemu".to_string(),
             created: "2026-11-20 16:12:33".to_string(),
         }],
     };
@@ -255,7 +249,6 @@ fn the_dashboard_shows_what_needs_doing() {
     println!("--- 44 x 16 ---");
     println!("{}", show(&mut app, 44, 16));
 
-    // Everything is backed up.
     app.dashboard.items.clear();
     app.dashboard.without_backup = 0;
     app.dashboard.changed = 0;
@@ -285,7 +278,7 @@ fn the_dashboard_takes_the_user_to_a_game() {
         size: 0,
         items: vec![crate::app::DashboardItem {
             launcher: Launcher::Xemu,
-            game: "EEPROM".to_string(),
+            game: "Xemu".to_string(),
             kind: crate::app::ItemKind::NoBackup,
             changed: None,
         }],
@@ -297,7 +290,7 @@ fn the_dashboard_takes_the_user_to_a_game() {
     app.select();
 
     assert_eq!(app.screen, crate::state::Screen::Actions);
-    assert_eq!(app.selected_game().map(|g| g.name.as_str()), Some("EEPROM"));
+    assert_eq!(app.selected_game().map(|g| g.name.as_str()), Some("Xemu"));
 }
 
 /// The dashboard moves through the games that want attention.
@@ -382,7 +375,6 @@ fn the_dashboard_says_its_status_once() {
     assert!(!screen.contains("everything is up to date"));
     assert!(!screen.contains("All good"));
 
-    // A game with no backup is reported by the status line, not hidden.
     app.dashboard.without_backup = 1;
     app.dashboard.items = vec![crate::app::DashboardItem {
         launcher: Launcher::Mame,
@@ -396,4 +388,81 @@ fn the_dashboard_says_its_status_once() {
         "the status line counts missing backups:\n{screen}"
     );
     assert!(!screen.contains("all backed up"));
+}
+
+/// Back up every game of one launcher, and list what happened.
+#[test]
+fn backing_up_every_game_reports_each_failure() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let xemu = root.join("xemu");
+    fs::create_dir_all(&xemu).unwrap();
+
+    let mut config = Config {
+        paths: EmulatorPaths {
+            xemu: Some(xemu.clone()),
+            backup_dir: Some(root.join("backups")),
+            ..Default::default()
+        },
+        encryption: EncryptionSettings {
+            argon_memory: 32,
+            argon_iterations: 1,
+        },
+        ..Default::default()
+    };
+
+    let save = xemu.join("xbox_hdd.qcow2");
+    fs::write(&save, "save").unwrap();
+    config.saves.insert(
+        "xemu:Missing".to_string(),
+        root.join("gone").join("xbox_hdd.qcow2"),
+    );
+
+    let app = App::with_config(config);
+    let result = crate::handlers::backup_all(&app.config, Launcher::Xemu);
+
+    match result {
+        crate::app::JobResult::Failed(report) => {
+            assert!(
+                report.starts_with("Backed up 1 games, but 1 failed"),
+                "{report}"
+            );
+            assert!(report.contains("Missing:"), "{report}");
+            assert!(report.contains("nothing to back up"), "{report}");
+        }
+        crate::app::JobResult::Done(_) | crate::app::JobResult::Dashboard(_) => {
+            panic!("a failure must be reported");
+        }
+    }
+
+    let backups = backup::list_backups(&app.config, Launcher::Xemu, "Xemu").unwrap();
+    assert_eq!(backups.len(), 1);
+}
+
+/// A job that is already running is reported rather than started twice.
+#[test]
+fn backing_up_every_game_refuses_while_another_job_runs() {
+    let (_temp, mut app) = app_with_a_locked_backup();
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.job = Some(crate::app::Job {
+        label: "busy".to_string(),
+        receiver: rx,
+        spinner: 0,
+    });
+
+    app.backup_all_for_launcher();
+
+    assert_eq!(
+        app.job.as_ref().map(|j| j.label.as_str()),
+        Some("busy"),
+        "the running job must be left alone"
+    );
+    assert!(
+        matches!(
+            &app.popup_mode,
+            crate::state::PopupMode::Result { message, .. } if message.contains("already running")
+        ),
+        "the user is told why nothing started"
+    );
+    drop(tx);
 }

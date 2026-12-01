@@ -99,12 +99,18 @@ pub fn read(archive: &Path) -> Result<Option<Manifest>> {
         .with_context(|| format!("Failed to open backup: {}...", archive.display()))?;
     let mut zip = zip::ZipArchive::new(file)?;
 
-    let Ok(mut entry) = zip.by_name(MANIFEST_NAME) else {
+    let Ok(entry) = zip.by_name(MANIFEST_NAME) else {
         return Ok(None);
     };
 
+    if entry.size() > 1024 * 1024 {
+        bail!("Backup manifest exceeds the 1 MiB limit...");
+    }
     let mut text = String::new();
-    entry.read_to_string(&mut text)?;
+    entry.take(1024 * 1024 + 1).read_to_string(&mut text)?;
+    if text.len() > 1024 * 1024 {
+        bail!("Backup manifest exceeds the 1 MiB limit...");
+    }
 
     let manifest: Manifest = serde_json::from_str(&text)
         .with_context(|| format!("Failed to read the manifest of {}...", archive.display()))?;

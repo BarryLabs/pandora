@@ -26,7 +26,7 @@ fn an_unsupported_manifest_version_is_refused() -> anyhow::Result<()> {
     )?;
     std::io::Write::write_all(
         &mut zip,
-        br#"{"version":999,"launcher":"xemu","game":"EEPROM","game_id":null,"save_path":"/tmp/save","created":"2024-01-01T00:00:00Z","game_files":null,"pandora_version":"0.0.0"}"#,
+        br#"{"version":999,"launcher":"xemu","game":"Xemu","game_id":null,"save_path":"/tmp/save","created":"2024-01-01T00:00:00Z","game_files":null,"pandora_version":"0.0.0"}"#,
     )?;
     zip.finish()?;
 
@@ -42,22 +42,21 @@ fn a_backup_says_what_went_into_it() -> anyhow::Result<()> {
 
     let temp = tempfile::tempdir()?;
     let config = xemu_config(temp.path());
-    let save = config.paths.xemu.as_ref().unwrap().join("eeprom.bin");
+    let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
     fs::create_dir_all(save.parent().unwrap())?;
     fs::write(&save, "save")?;
 
     let archive =
-        pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+        pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
 
     let manifest = manifest::read(&archive)?.expect("the backup has a manifest");
-    assert_eq!(manifest.game, "EEPROM");
+    assert_eq!(manifest.game, "Xemu");
     assert_eq!(manifest.launcher, "xemu");
-    assert!(manifest.save_path.ends_with("eeprom.bin"));
+    assert!(manifest.save_path.ends_with("xbox_hdd.qcow2"));
 
-    // The archive says what it holds, without repeating the whole listing.
     let entries = pandora_core::backup::archive::list_entries(&archive)?;
     assert_eq!(entries.len(), 1);
-    assert_eq!(entries[0].name, "eeprom.bin");
+    assert_eq!(entries[0].name, "xbox_hdd.qcow2");
     assert_eq!(entries[0].size, 4);
 
     Ok(())
@@ -69,19 +68,20 @@ fn the_manifest_is_not_restored_into_the_save_folder() -> anyhow::Result<()> {
 
     let temp = tempfile::tempdir()?;
     let config = xemu_config(temp.path());
-    let save = config.paths.xemu.as_ref().unwrap().join("eeprom.bin");
+    let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
     fs::create_dir_all(save.parent().unwrap())?;
     fs::write(&save, "save")?;
 
-    pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
-    pandora_core::backup::restore(&config, Launcher::Xemu, "EEPROM", None, false, None)?;
+    pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
+    pandora_core::backup::restore(&config, Launcher::Xemu, "Xemu", None, false, None)?;
 
     let names: Vec<String> = fs::read_dir(save.parent().unwrap())?
         .filter_map(std::result::Result::ok)
         .map(|e| e.file_name().to_string_lossy().to_string())
+        .filter(|name| !name.starts_with(".pandora_restore-"))
         .collect();
 
-    assert_eq!(names, vec!["eeprom.bin".to_string()]);
+    assert_eq!(names, vec!["xbox_hdd.qcow2".to_string()]);
 
     Ok(())
 }
@@ -90,22 +90,84 @@ fn the_manifest_is_not_restored_into_the_save_folder() -> anyhow::Result<()> {
 fn a_backup_can_be_restored_where_the_game_is_not_installed() -> anyhow::Result<()> {
     unsafe { std::env::remove_var("XEMU_PATH") };
 
-    // The saves live under the home folder, as they do for a real install.
     let home = dirs::home_dir().ok_or_else(|| anyhow::anyhow!("no home folder"))?;
     let temp = tempfile::tempdir_in(&home)?;
     let config = xemu_config(temp.path());
-    let save = config.paths.xemu.as_ref().unwrap().join("eeprom.bin");
+    let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
     fs::create_dir_all(save.parent().unwrap())?;
     fs::write(&save, "save")?;
 
-    pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+    pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
 
-    // The game is gone now, but the backup says where its saves were.
     fs::remove_dir_all(config.paths.xemu.as_ref().unwrap())?;
 
-    pandora_core::backup::restore(&config, Launcher::Xemu, "EEPROM", None, false, None)?;
+    pandora_core::backup::restore(&config, Launcher::Xemu, "Xemu", None, false, None)?;
 
     assert_eq!(fs::read_to_string(&save)?, "save");
+
+    Ok(())
+}
+
+#[test]
+fn an_invalid_anchored_location_is_reported_as_invalid_metadata() -> anyhow::Result<()> {
+    unsafe { std::env::remove_var("XEMU_PATH") };
+
+    let temp = tempfile::tempdir()?;
+    let config = xemu_config(temp.path());
+    let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
+    fs::create_dir_all(save.parent().unwrap())?;
+    fs::write(&save, "save")?;
+
+    let archive =
+        pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
+    fs::remove_dir_all(config.paths.xemu.as_ref().unwrap())?;
+
+    let manifest = manifest::read(&archive)?.expect("the backup has a manifest");
+    let mut manifest = manifest;
+    manifest.location = Some(serde_json::from_str(
+        r#"{"anchor":"home","relative":"../outside"}"#,
+    )?);
+    let plain = temp.path().join("rewritten.zip");
+    let mut zip = zip::ZipWriter::new(fs::File::create(&plain)?);
+    zip.start_file(
+        manifest::MANIFEST_NAME,
+        zip::write::SimpleFileOptions::default(),
+    )?;
+    std::io::Write::write_all(&mut zip, serde_json::to_string(&manifest)?.as_bytes())?;
+    zip.start_file("xbox_hdd.qcow2", zip::write::SimpleFileOptions::default())?;
+    std::io::Write::write_all(&mut zip, b"save")?;
+    zip.finish()?;
+
+    let enc = temp.path().join("rewritten.zip.enc");
+    let settings = pandora_core::config::EncryptionSettings {
+        argon_memory: 8 * 1024,
+        argon_iterations: 1,
+    };
+    pandora_core::backup::crypto::encrypt_file(&plain, &enc, "pw", &settings)?;
+
+    let id = enc
+        .file_stem()
+        .unwrap()
+        .to_string_lossy()
+        .replace(".zip", "");
+    let dir = config.paths.backup_dir.as_ref().unwrap().join("xemu/Xemu");
+    fs::create_dir_all(&dir)?;
+    fs::copy(&enc, dir.join(format!("{id}.zip.enc")))?;
+
+    // The preview must not present the rejected location as the restore target.
+    let preview = pandora_core::backup::describe_restore(
+        &config,
+        Launcher::Xemu,
+        "Xemu",
+        Some(&id),
+        Some("pw"),
+    )?;
+    assert!(preview.target.as_os_str().is_empty());
+
+    let err =
+        pandora_core::backup::restore(&config, Launcher::Xemu, "Xemu", Some(&id), true, Some("pw"))
+            .expect_err("an escaping anchored location must be refused");
+    assert!(format!("{err:#}").contains("invalid save location"));
 
     Ok(())
 }
@@ -114,28 +176,28 @@ fn a_backup_can_be_restored_where_the_game_is_not_installed() -> anyhow::Result<
 fn a_backup_cannot_choose_a_destination_outside_home() -> anyhow::Result<()> {
     unsafe { std::env::remove_var("XEMU_PATH") };
 
-    // The saves are outside the home folder. A restore on a machine that does
-    // not have the game must not write there on the strength of the archive.
     let temp = tempfile::tempdir()?;
-    let config = xemu_config(temp.path());
-    let save = config.paths.xemu.as_ref().unwrap().join("eeprom.bin");
-    fs::create_dir_all(save.parent().unwrap())?;
+    let mut config = xemu_config(temp.path());
+    let real = config.paths.xemu.as_ref().unwrap().clone();
+    fs::create_dir_all(&real)?;
+    let save = real.join("xbox_hdd.qcow2");
     fs::write(&save, "save")?;
 
-    pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
-    fs::remove_dir_all(config.paths.xemu.as_ref().unwrap())?;
+    pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
+    fs::remove_dir_all(&real)?;
+    // The game is gone, so discovery must not find it any more.
+    config.paths.xemu = None;
 
-    let err = pandora_core::backup::restore(&config, Launcher::Xemu, "EEPROM", None, false, None)
+    let err = pandora_core::backup::restore(&config, Launcher::Xemu, "Xemu", None, false, None)
         .expect_err("a destination outside home must be refused");
     assert!(err.to_string().contains("outside your home folder"));
     assert!(!save.exists(), "nothing was written outside home");
 
-    // An explicit destination is still the user's choice, and still works.
     let chosen = temp.path().join("chosen");
     pandora_core::backup::restore_to(
         &config,
         Launcher::Xemu,
-        "EEPROM",
+        "Xemu",
         None,
         false,
         None,
@@ -152,24 +214,24 @@ fn a_backup_can_be_put_somewhere_else() -> anyhow::Result<()> {
 
     let temp = tempfile::tempdir()?;
     let config = xemu_config(temp.path());
-    let save = config.paths.xemu.as_ref().unwrap().join("eeprom.bin");
+    let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
     fs::create_dir_all(save.parent().unwrap())?;
     fs::write(&save, "save")?;
 
-    pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+    pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
 
     let target = temp.path().join("elsewhere");
     pandora_core::backup::restore_to(
         &config,
         Launcher::Xemu,
-        "EEPROM",
+        "Xemu",
         None,
         false,
         None,
         Some(&target),
     )?;
 
-    assert_eq!(fs::read_to_string(target.join("eeprom.bin"))?, "save");
+    assert_eq!(fs::read_to_string(target.join("xbox_hdd.qcow2"))?, "save");
 
     Ok(())
 }
@@ -195,7 +257,6 @@ fn the_changes_since_the_last_backup_are_worked_out() -> anyhow::Result<()> {
 
     pandora_core::backup::backup(&config, Launcher::Mame, "somgame", None, false, false, None)?;
 
-    // Change one file, remove one, and add one.
     fs::write(save_dir.join("one.dat"), "one changed")?;
     fs::remove_file(save_dir.join("two.dat"))?;
     fs::write(save_dir.join("three.dat"), "three")?;
@@ -217,26 +278,23 @@ fn backups_are_checked_against_their_checksum() -> anyhow::Result<()> {
 
     let temp = tempfile::tempdir()?;
     let config = xemu_config(temp.path());
-    let save = config.paths.xemu.as_ref().unwrap().join("eeprom.bin");
+    let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
     fs::create_dir_all(save.parent().unwrap())?;
     fs::write(&save, "save")?;
 
     let archive =
-        pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+        pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
 
-    let checks =
-        pandora_core::backup::verify_backups(&config, Some(Launcher::Xemu), Some("EEPROM"))?;
+    let checks = pandora_core::backup::verify_backups(&config, Some(Launcher::Xemu), Some("Xemu"))?;
     assert_eq!(checks.len(), 1);
     assert_eq!(
         checks[0].status,
         pandora_core::backup::integrity::ChecksumStatus::Valid
     );
 
-    // Break the archive.
     fs::write(&archive, "not a zip")?;
 
-    let checks =
-        pandora_core::backup::verify_backups(&config, Some(Launcher::Xemu), Some("EEPROM"))?;
+    let checks = pandora_core::backup::verify_backups(&config, Some(Launcher::Xemu), Some("Xemu"))?;
     assert_eq!(
         checks[0].status,
         pandora_core::backup::integrity::ChecksumStatus::Mismatch
@@ -251,22 +309,22 @@ fn a_deleted_backup_can_be_put_back() -> anyhow::Result<()> {
 
     let temp = tempfile::tempdir()?;
     let config = xemu_config(temp.path());
-    let save = config.paths.xemu.as_ref().unwrap().join("eeprom.bin");
+    let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
     fs::create_dir_all(save.parent().unwrap())?;
     fs::write(&save, "save")?;
 
-    pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+    pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
 
-    let backups = pandora_core::backup::list_backups(&config, Launcher::Xemu, "EEPROM")?;
+    let backups = pandora_core::backup::list_backups(&config, Launcher::Xemu, "Xemu")?;
     let id = backups[0].id.clone();
 
-    pandora_core::backup::trash_backup(&config, Launcher::Xemu, "EEPROM", &id)?;
-    assert!(pandora_core::backup::list_backups(&config, Launcher::Xemu, "EEPROM")?.is_empty());
+    pandora_core::backup::trash_backup(&config, Launcher::Xemu, "Xemu", &id)?;
+    assert!(pandora_core::backup::list_backups(&config, Launcher::Xemu, "Xemu")?.is_empty());
 
     let file = format!("{id}.zip");
-    pandora_core::backup::untrash_backup(&config, Launcher::Xemu, "EEPROM", &file)?;
+    pandora_core::backup::untrash_backup(&config, Launcher::Xemu, "Xemu", &file)?;
     assert_eq!(
-        pandora_core::backup::list_backups(&config, Launcher::Xemu, "EEPROM")?.len(),
+        pandora_core::backup::list_backups(&config, Launcher::Xemu, "Xemu")?.len(),
         1
     );
 
@@ -279,16 +337,15 @@ fn every_backup_can_be_packed_up_and_brought_back() -> anyhow::Result<()> {
 
     let temp = tempfile::tempdir()?;
     let config = xemu_config(temp.path());
-    let save = config.paths.xemu.as_ref().unwrap().join("eeprom.bin");
+    let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
     fs::create_dir_all(save.parent().unwrap())?;
     fs::write(&save, "save")?;
 
-    pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+    pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
 
     let packed = temp.path().join("all.zip");
     pandora_core::backup::export(&config, &packed)?;
 
-    // A fresh place to put them.
     let other = Config {
         paths: EmulatorPaths {
             backup_dir: Some(temp.path().join("other")),
@@ -300,7 +357,7 @@ fn every_backup_can_be_packed_up_and_brought_back() -> anyhow::Result<()> {
     let count = pandora_core::backup::import(&other, &packed)?;
     assert!(count > 0);
     assert_eq!(
-        pandora_core::backup::list_backups(&other, Launcher::Xemu, "EEPROM")?.len(),
+        pandora_core::backup::list_backups(&other, Launcher::Xemu, "Xemu")?.len(),
         1
     );
 
@@ -316,11 +373,11 @@ fn exported_and_imported_backups_are_private() -> anyhow::Result<()> {
 
     let temp = tempfile::tempdir()?;
     let config = xemu_config(temp.path());
-    let save = config.paths.xemu.as_ref().unwrap().join("eeprom.bin");
+    let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
     fs::create_dir_all(save.parent().unwrap())?;
     fs::write(&save, "save")?;
 
-    pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+    pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
 
     let packed = temp.path().join("all.zip");
     pandora_core::backup::export(&config, &packed)?;
@@ -335,12 +392,12 @@ fn exported_and_imported_backups_are_private() -> anyhow::Result<()> {
     };
     pandora_core::backup::import(&other, &packed)?;
 
-    let backups = pandora_core::backup::list_backups(&other, Launcher::Xemu, "EEPROM")?;
+    let backups = pandora_core::backup::list_backups(&other, Launcher::Xemu, "Xemu")?;
     let imported = other
         .paths
         .backup_dir
         .unwrap()
-        .join("xemu/EEPROM")
+        .join("xemu/Xemu")
         .join(format!("{}.zip", backups[0].id));
     assert_eq!(fs::metadata(imported)?.permissions().mode() & 0o777, 0o600);
 
@@ -389,17 +446,16 @@ fn the_games_with_backups_are_found_even_when_they_are_not_installed() -> anyhow
 
     let temp = tempfile::tempdir()?;
     let config = xemu_config(temp.path());
-    let save = config.paths.xemu.as_ref().unwrap().join("eeprom.bin");
+    let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
     fs::create_dir_all(save.parent().unwrap())?;
     fs::write(&save, "save")?;
 
-    pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+    pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
 
-    // The game is gone.
     fs::remove_dir_all(config.paths.xemu.as_ref().unwrap())?;
 
     let games = pandora_core::backup::games_with_backups(&config)?;
-    assert_eq!(games, vec![(Launcher::Xemu, "EEPROM".to_string())]);
+    assert_eq!(games, vec![(Launcher::Xemu, "Xemu".to_string())]);
 
     Ok(())
 }
@@ -409,16 +465,15 @@ fn a_backup_restores_to_this_machine_even_when_the_recorded_path_is_from_another
 -> anyhow::Result<()> {
     unsafe { std::env::remove_var("XEMU_PATH") };
 
-    // The save lives under the home folder, so the backup records an anchor.
     let home = dirs::home_dir().ok_or_else(|| anyhow::anyhow!("no home folder"))?;
     let temp = tempfile::tempdir_in(&home)?;
     let config = xemu_config(temp.path());
-    let save = config.paths.xemu.as_ref().unwrap().join("eeprom.bin");
+    let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
     fs::create_dir_all(save.parent().unwrap())?;
     fs::write(&save, "save")?;
 
     let archive =
-        pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+        pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
     assert!(
         pandora_core::backup::manifest::read(&archive)?
             .unwrap()
@@ -427,13 +482,10 @@ fn a_backup_restores_to_this_machine_even_when_the_recorded_path_is_from_another
         "the manifest records an anchored location"
     );
 
-    // Pretend the archive came from another machine: a different username in
-    // the recorded absolute path. The anchor is still the local home.
     rewrite_manifest_save_path(&archive, "/home/someone-else/.local/share/xemu/xemu")?;
 
-    // The game is not installed here, so the archive chooses the destination.
     fs::remove_dir_all(config.paths.xemu.as_ref().unwrap())?;
-    pandora_core::backup::restore(&config, Launcher::Xemu, "EEPROM", None, false, None)?;
+    pandora_core::backup::restore(&config, Launcher::Xemu, "Xemu", None, false, None)?;
 
     assert_eq!(
         fs::read_to_string(&save)?,
@@ -458,20 +510,19 @@ fn an_old_manifest_without_a_location_still_restores_from_its_path() -> anyhow::
     let home = dirs::home_dir().ok_or_else(|| anyhow::anyhow!("no home folder"))?;
     let temp = tempfile::tempdir_in(&home)?;
     let config = xemu_config(temp.path());
-    let save = config.paths.xemu.as_ref().unwrap().join("eeprom.bin");
+    let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
     fs::create_dir_all(save.parent().unwrap())?;
     fs::write(&save, "save")?;
 
     let archive =
-        pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+        pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
 
-    // Strip the anchored location, as a manifest from before it existed would be.
     let mut manifest = pandora_core::backup::manifest::read(&archive)?.expect("manifest");
     manifest.location = None;
     write_manifest(&archive, &manifest)?;
 
     fs::remove_dir_all(config.paths.xemu.as_ref().unwrap())?;
-    pandora_core::backup::restore(&config, Launcher::Xemu, "EEPROM", None, false, None)?;
+    pandora_core::backup::restore(&config, Launcher::Xemu, "Xemu", None, false, None)?;
 
     assert_eq!(fs::read_to_string(&save)?, "save");
     Ok(())
@@ -506,5 +557,54 @@ fn write_manifest(
     }
     std::fs::write(archive, rebuilt)?;
     pandora_core::backup::integrity::write_checksum(archive)?;
+    Ok(())
+}
+
+#[test]
+#[cfg(unix)]
+fn import_refuses_a_pack_with_a_symlink_member() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let pack = temp.path().join("pack.zip");
+    let mut zip = zip::ZipWriter::new(fs::File::create(&pack)?);
+    zip.add_symlink(
+        "xemu/Xemu/evil.zip",
+        "/etc/passwd",
+        zip::write::SimpleFileOptions::default(),
+    )?;
+    zip.finish()?;
+
+    let config = Config {
+        paths: EmulatorPaths {
+            backup_dir: Some(temp.path().join("backups")),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let error = pandora_core::backup::import(&config, &pack).unwrap_err();
+    assert!(format!("{error:#}").contains("symbolic link"));
+
+    Ok(())
+}
+
+#[test]
+fn import_refuses_a_pack_that_escapes_the_backup_folder() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let pack = temp.path().join("pack.zip");
+    let mut zip = zip::ZipWriter::new(fs::File::create(&pack)?);
+    zip.start_file("../escaped.zip", zip::write::SimpleFileOptions::default())?;
+    std::io::Write::write_all(&mut zip, b"payload")?;
+    zip.finish()?;
+
+    let config = Config {
+        paths: EmulatorPaths {
+            backup_dir: Some(temp.path().join("backups")),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let error = pandora_core::backup::import(&config, &pack).unwrap_err();
+    assert!(format!("{error:#}").contains("unsafe path"));
+    assert!(!temp.path().join("escaped.zip").exists());
+
     Ok(())
 }

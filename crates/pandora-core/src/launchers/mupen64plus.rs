@@ -44,7 +44,6 @@ impl Emulator for Mupen64Plus {
             c
         };
 
-        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         let candidates =
             [dirs::home_dir().map(|h| h.join("Library/Application Support/Mupen64Plus"))];
@@ -65,11 +64,10 @@ impl Emulator for Mupen64Plus {
         let mut games = Vec::new();
 
         for (name, rel) in [
-            ("NativeSaves", "save"),
+            ("Mupen64Plus", "save"),
             ("SaveStates", "states"),
             ("Cheats", "cheats"),
             ("Screenshots", "screenshots"),
-            ("Config", "mupen64plus.cfg"),
         ] {
             let p = base.join(rel);
             if p.exists() {

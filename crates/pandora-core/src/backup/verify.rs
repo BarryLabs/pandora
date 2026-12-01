@@ -165,7 +165,6 @@ pub fn diff_since_last_backup(
     let backup_dirs = backup_dirs(config, launcher, &found.name);
     let archive = pick_archive(&backup_dirs, None)?;
 
-    // What is in the backup.
     let old = archive::list_entries(&archive)?;
 
     let mut difference = Difference {
@@ -174,7 +173,6 @@ pub fn diff_since_last_backup(
         changed: Vec::new(),
     };
 
-    // What is on disk now.
     let mut current: Vec<(String, u64)> = Vec::new();
     for file in walk_files(&found.save_path) {
         let Ok(meta) = fs::metadata(&file.path) else {

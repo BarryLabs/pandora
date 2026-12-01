@@ -2,8 +2,8 @@
 
 use super::restore::{manifest_destination, pick_archive};
 use super::{
-    Config, Context, Launcher, Path, PathBuf, Result, ValueEnum, backup_dirs, backup_root, crypto,
-    find_game, fs, manifest,
+    Config, Context, Launcher, Path, PathBuf, Result, backup_dirs, backup_root, crypto, find_game,
+    fs, manifest,
 };
 
 /// Metadata for a single backup archive.
@@ -20,8 +20,6 @@ pub struct BackupEntry {
 }
 
 /// List all backups for a game, sorted newest to oldest by timestamp.
-// The name is lowercased before the extension is compared, so the check is
-// case-insensitive already.
 #[allow(clippy::case_sensitive_file_extension_comparisons)]
 pub fn list_backups(config: &Config, launcher: Launcher, game: &str) -> Result<Vec<BackupEntry>> {
     let mut backups: Vec<BackupEntry> = Vec::new();
@@ -38,8 +36,6 @@ pub fn list_backups(config: &Config, launcher: Launcher, game: &str) -> Result<V
                 continue;
             }
 
-            // The original casing of the id is kept, so it can be used to build
-            // the file name again.
             let lower = name.to_ascii_lowercase();
             let (id, encrypted) = if lower.ends_with(".zip.enc") {
                 (name[..name.len() - ".zip.enc".len()].to_string(), true)
@@ -57,7 +53,6 @@ pub fn list_backups(config: &Config, launcher: Launcher, game: &str) -> Result<V
                 .unwrap_or_default();
 
             match backups.iter_mut().find(|b| b.id == id) {
-                // The encrypted copy is the canonical one.
                 Some(existing) => {
                     if encrypted {
                         existing.encrypted = true;
@@ -89,7 +84,6 @@ fn compare_newest_first(a: &str, b: &str) -> std::cmp::Ordering {
     let (a_base, a_num) = split_collision_suffix(a);
     let (b_base, b_num) = split_collision_suffix(b);
 
-    // The newer timestamp wins. Its suffix is only a tie-break.
     b_base.cmp(a_base).then(b_num.cmp(&a_num))
 }
 
@@ -201,8 +195,6 @@ pub fn describe_restore(
     backup_id: Option<&str>,
     password: Option<&str>,
 ) -> Result<RestorePreview> {
-    // The game may not be installed. The manifest inside the backup knows
-    // where the saves were.
     let found = find_game(config, launcher, game).ok();
     let name = found
         .as_ref()
@@ -216,14 +208,25 @@ pub fn describe_restore(
 
     let entries = count_zip_entries(&backup_file, is_encrypted, config, password)?;
 
-    let manifest = manifest::read_with_password(config, &backup_file, password)?
-        .or_else(|| found.as_ref().map(|g| manifest::Manifest::new(launcher, g)));
+    let stored_manifest = manifest::read_with_password(config, &backup_file, password)?;
 
     let target = found
         .as_ref()
         .map(|g| g.save_path.clone())
-        .or_else(|| manifest.as_ref().map(manifest_destination))
+        .or_else(|| {
+            stored_manifest
+                .as_ref()
+                .filter(|m| {
+                    m.location
+                        .as_ref()
+                        .is_none_or(|loc| loc.resolve().is_some())
+                })
+                .map(manifest_destination)
+        })
         .unwrap_or_default();
+
+    let manifest =
+        stored_manifest.or_else(|| found.as_ref().map(|g| manifest::Manifest::new(launcher, g)));
 
     Ok(RestorePreview {
         archive: backup_file,
@@ -242,8 +245,6 @@ fn count_zip_entries(
     password: Option<&str>,
 ) -> Result<Option<usize>> {
     if is_encrypted {
-        // Without a password the archive cannot be opened, so the number of
-        // entries stays unknown instead of prompting for a password here.
         let Some(pass) = password else {
             return Ok(None);
         };
@@ -295,7 +296,7 @@ pub fn games_with_backups(config: &Config) -> Result<Vec<(Launcher, String)>> {
         let Some(name) = name.to_str() else {
             continue;
         };
-        let Some(launcher) = Launcher::value_variants()
+        let Some(launcher) = Launcher::ALL
             .iter()
             .copied()
             .find(|l| l.to_string() == name)

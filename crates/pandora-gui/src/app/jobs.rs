@@ -133,7 +133,6 @@ impl App {
                 |error| JobResult::Failed(format!("Could not look for saves: {error}")),
                 JobResult::Scan,
             );
-            // The window may have closed; nothing is lost if nobody is listening.
             let _ = tx.send(result);
         });
 

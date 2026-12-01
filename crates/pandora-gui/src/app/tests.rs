@@ -98,7 +98,6 @@ fn the_search_narrows_the_games() {
 fn backing_up_with_no_game_picked_says_so() {
     let mut app = app();
     app.rows = vec![row("Celeste")];
-    // A search that matches nothing leaves no game picked.
     app.search = "zzz".into();
     app.filtered = app.filter();
 
@@ -121,7 +120,6 @@ fn a_second_job_is_not_started_while_one_runs() {
 
     app.backup_selected();
 
-    // The running job is kept, and the user is told why nothing happened.
     assert_eq!(app.job.as_ref().unwrap().label, "busy");
     assert_eq!(
         app.message.as_deref(),
@@ -180,8 +178,6 @@ fn a_finished_action_reports_its_message() {
         label: "Backing up...".into(),
         receiver: rx,
     });
-    // A scan follows a finished action, so keep it from starting a thread
-    // that outlives the test by giving the app its own finished result.
     tx.send(JobResult::Failed("Backup failed: disk full".into()))
         .unwrap();
 
@@ -209,5 +205,36 @@ fn a_job_that_vanishes_is_reported_not_silent() {
             .as_deref()
             .unwrap()
             .contains("stopped unexpectedly")
+    );
+}
+
+#[test]
+fn the_settings_button_opens_and_closes_the_window() {
+    let mut app = app();
+    assert!(!app.settings.open, "the window starts closed");
+
+    app.toggle_settings();
+    assert!(app.settings.open, "the first press opens it");
+
+    app.toggle_settings();
+    assert!(!app.settings.open, "the same press closes it again");
+}
+
+#[test]
+fn opening_the_settings_again_keeps_the_backup_folder_typed() {
+    let mut app = app();
+    app.config.paths.backup_dir = Some(PathBuf::from("/tmp/backups"));
+
+    app.toggle_settings();
+    assert_eq!(app.settings.backup_dir, "/tmp/backups");
+
+    app.settings.backup_dir = "/tmp/typed-but-not-used".into();
+    app.toggle_settings();
+    assert!(!app.settings.open);
+
+    app.toggle_settings();
+    assert_eq!(
+        app.settings.backup_dir, "/tmp/typed-but-not-used",
+        "what was typed is still there"
     );
 }

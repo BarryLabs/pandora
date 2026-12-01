@@ -98,7 +98,7 @@ fn encrypted_file_starts_with_magic_and_version() {
 
     let bytes = fs::read(&enc).unwrap();
     assert_eq!(&bytes[0..4], b"PNDR");
-    assert_eq!(bytes[4], 3);
+    assert_eq!(bytes[4], 4);
 }
 
 #[test]
@@ -109,8 +109,6 @@ fn decrypt_uses_parameters_stored_in_header() {
     let out = dir.path().join("out.bin");
     fs::write(&src, PLAINTEXT).unwrap();
 
-    // Encrypt with one set of costs, then decrypt with a config that has
-    // different costs. Decryption must still succeed.
     encrypt_file(&src, &enc, "pw", &settings(65536, 2)).unwrap();
     decrypt_file(&enc, &out, "pw", &settings(32768, 5)).unwrap();
 
@@ -150,7 +148,6 @@ fn a_file_larger_than_one_chunk_round_trips() {
     let enc = dir.path().join("big.bin.enc");
     let out = dir.path().join("big.out");
 
-    // Two and a half chunks, so the data is split over three chunks.
     let data: Vec<u8> = (0..(2 * 1024 * 1024 + 512 * 1024))
         .map(|i| u8::try_from(i % 251).unwrap_or(0))
         .collect();
@@ -187,7 +184,6 @@ fn a_tampered_chunk_is_rejected() {
     let s = settings(65536, 2);
     encrypt_file(&src, &enc, "pw", &s).unwrap();
 
-    // Flip the last byte of the file, which is inside the final chunk's tag.
     let mut bytes = fs::read(&enc).unwrap();
     let last = bytes.len() - 1;
     bytes[last] ^= 0x01;
@@ -195,6 +191,30 @@ fn a_tampered_chunk_is_rejected() {
 
     assert!(decrypt_file(&enc, &out, "pw", &s).is_err());
     assert!(!out.exists(), "No output should be written on failure...");
+}
+
+#[test]
+fn removing_complete_chunks_or_appending_data_is_rejected() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("save.bin");
+    let enc = dir.path().join("save.bin.enc");
+    let out = dir.path().join("out.bin");
+    fs::write(&src, vec![42; 2 * 1024 * 1024]).unwrap();
+    let s = settings(8192, 1);
+    encrypt_file(&src, &enc, "pw", &s).unwrap();
+    let bytes = fs::read(&enc).unwrap();
+    let chunk = 4 + 1024 * 1024 + 16;
+    let mut missing = bytes[..45 + chunk].to_vec();
+    missing.extend_from_slice(&bytes[45 + 2 * chunk..]);
+    fs::write(&enc, missing).unwrap();
+    assert!(decrypt_file(&enc, &out, "pw", &s).is_err());
+    assert!(!out.exists());
+
+    let mut trailing = bytes;
+    trailing.extend_from_slice(b"extra");
+    fs::write(&enc, trailing).unwrap();
+    assert!(decrypt_file(&enc, &out, "pw", &s).is_err());
+    assert!(!out.exists());
 }
 
 #[test]
@@ -208,7 +228,6 @@ fn a_truncated_file_is_rejected() {
     let s = settings(65536, 2);
     encrypt_file(&src, &enc, "pw", &s).unwrap();
 
-    // Cut the file in the middle of the chunk.
     let bytes = fs::read(&enc).unwrap();
     fs::write(&enc, &bytes[..bytes.len() - 4]).unwrap();
 
@@ -227,8 +246,6 @@ fn tampered_header_is_rejected() {
     let s = settings(65536, 2);
     encrypt_file(&src, &enc, "pw", &s).unwrap();
 
-    // Change the iteration count in the header. The key derivation changes,
-    // and the header is authenticated as associated data, so this must fail.
     let mut bytes = fs::read(&enc).unwrap();
     bytes[9] ^= 0x01;
     fs::write(&enc, &bytes).unwrap();
@@ -248,7 +265,6 @@ fn absurd_header_parameters_are_rejected_before_derivation() {
     let s = settings(65536, 2);
     encrypt_file(&src, &enc, "pw", &s).unwrap();
 
-    // Overwrite the memory cost with u32::MAX (bytes 5..9).
     let mut bytes = fs::read(&enc).unwrap();
     bytes[5..9].copy_from_slice(&u32::MAX.to_le_bytes());
     fs::write(&enc, &bytes).unwrap();

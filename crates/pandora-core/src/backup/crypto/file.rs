@@ -11,7 +11,7 @@ use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
 
 use super::format::{
-    CHUNK_LEN, FORMAT_V2, FORMAT_V3, HEADER_LEN, KdfParams, MAGIC, NONCE_LEN, SALT_LEN,
+    CHUNK_LEN, FORMAT_V2, FORMAT_V3, FORMAT_V4, HEADER_LEN, KdfParams, MAGIC, NONCE_LEN, SALT_LEN,
     build_header,
 };
 use super::key::{chunk_aad, chunk_nonce, cipher_for, derive_key};
@@ -40,7 +40,7 @@ pub fn encrypt_file(
 
     let salt: [u8; SALT_LEN] = rand::random();
     let base_nonce: [u8; NONCE_LEN] = rand::random();
-    let header = build_header(params, FORMAT_V3);
+    let header = build_header(params, FORMAT_V4);
 
     let key = derive_key(password.as_bytes(), &salt, params)?;
     let cipher = cipher_for(&key)?;
@@ -102,10 +102,11 @@ pub fn encrypt_file(
             )?;
         }
 
-        // The end of the file.
-        out.write_all(&0u32.to_le_bytes())
-            .context("Failed to write end of stream...")?;
-        total += 4;
+        let final_index = index
+            .checked_add(u64::from(filled > 0))
+            .context("Too many encrypted chunks...")?;
+        total += write_chunk(&mut out, &cipher, &prefix, &base_nonce, final_index, &[])
+            .context("Failed to write authenticated end of stream...")?;
 
         out.flush()
             .context("Failed to flush the encrypted archive...")?;
@@ -189,10 +190,11 @@ pub fn decrypt_file(
     header[MAGIC.len() + 1..].copy_from_slice(&params_bytes);
 
     match version[0] {
-        FORMAT_V3 => decrypt_v3(&mut input, dst, password, &header),
+        FORMAT_V4 => decrypt_v3(&mut input, dst, password, &header, true),
+        FORMAT_V3 => decrypt_v3(&mut input, dst, password, &header, false),
         FORMAT_V2 => decrypt_v2(&mut input, dst, password, &header),
         other => bail!(
-            "Unsupported encrypted file version {other}. This build reads versions {FORMAT_V2} and {FORMAT_V3}..."
+            "Unsupported encrypted file version {other}. This build reads versions {FORMAT_V2}, {FORMAT_V3} and {FORMAT_V4}..."
         ),
     }
 }

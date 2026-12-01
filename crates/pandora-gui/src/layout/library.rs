@@ -9,9 +9,6 @@ impl App {
     /// the game itself on the right.
     #[allow(clippy::too_many_lines)]
     pub(super) fn draw_library_shape(&mut self, ui: &mut egui::Ui, area: egui::Rect) {
-        // The three parts get the room they need: a narrow list of launchers,
-        // the games, and the game that is picked. When there is not enough
-        // room, the parts are left out rather than squeezed.
         let wide = area.width() >= 900.0;
         let middle = area.width() >= 560.0;
 
@@ -93,7 +90,6 @@ impl App {
             }
         }
 
-        // The games, as cards.
         {
             let palette = self.palette;
             let selected = self.selected;
@@ -107,10 +103,6 @@ impl App {
                 .collect();
 
             ui.scope_builder(egui::UiBuilder::new().max_rect(games), |ui| {
-                // The cards are laid out in rows, so only the rows that are on
-                // the screen are made. With a few hundred games, making them
-                // all every frame would cost more than the rest of the window
-                // put together.
                 let card_width = (games.width() / 3.0).clamp(120.0, 160.0);
                 let card_height = 76.0;
                 let per_row = whole((games.width() / (card_width + 12.0)).max(1.0)).max(1);
@@ -153,7 +145,6 @@ impl App {
                                     }
 
                                     let response = frame.show(ui, |ui| {
-                                        // The card holds its details in a column, whatever the row around it is doing.
                                         ui.vertical(|ui| {
                                             ui.set_height(card_height - 20.0);
                                             ui.set_min_width(card_width - 24.0);
@@ -193,7 +184,6 @@ impl App {
             });
         }
 
-        // The game that is picked.
         if show_detail {
             let palette = self.palette;
             let row = self
@@ -266,12 +256,8 @@ impl App {
                     if ui.add(button).clicked() {
                         self.backup_selected();
                     }
-
-                    // Restoring is in the bar above, which works on this game too.
                 });
             });
         }
     }
-
-    // ------------------------------------------------------------------- table
 }

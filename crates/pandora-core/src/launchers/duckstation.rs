@@ -47,7 +47,6 @@ impl Emulator for DuckStation {
             c
         };
 
-        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         let candidates =
             [dirs::home_dir().map(|h| h.join("Library/Application Support/DuckStation"))];

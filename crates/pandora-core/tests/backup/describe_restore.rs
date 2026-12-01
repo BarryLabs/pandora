@@ -10,7 +10,7 @@ fn describe_restore_returns_archive_details() -> anyhow::Result<()> {
 
     let xemu_dir = temp.path().join("xemu");
     fs::create_dir_all(&xemu_dir)?;
-    fs::write(xemu_dir.join("eeprom.bin"), "save")?;
+    fs::write(xemu_dir.join("xbox_hdd.qcow2"), "save")?;
 
     let backup_dir = temp.path().join("backups");
     let config = Config {
@@ -22,10 +22,10 @@ fn describe_restore_returns_archive_details() -> anyhow::Result<()> {
         ..Default::default()
     };
 
-    pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+    pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
 
     let preview =
-        pandora_core::backup::describe_restore(&config, Launcher::Xemu, "EEPROM", None, None)?;
+        pandora_core::backup::describe_restore(&config, Launcher::Xemu, "Xemu", None, None)?;
 
     assert!(preview.archive.exists());
     assert_eq!(
@@ -34,16 +34,12 @@ fn describe_restore_returns_archive_details() -> anyhow::Result<()> {
     );
     assert!(preview.entries.unwrap_or(0) > 0);
     assert!(!preview.encrypted);
-    assert_eq!(
-        preview.game.as_ref().map(|g| g.name.as_str()),
-        Some("EEPROM")
-    );
-    assert!(preview.target.ends_with("eeprom.bin"));
+    assert_eq!(preview.game.as_ref().map(|g| g.name.as_str()), Some("Xemu"));
+    assert!(preview.target.ends_with("xbox_hdd.qcow2"));
 
-    // The manifest says what went into the archive.
     let manifest = preview.manifest.expect("the backup has a manifest");
-    assert_eq!(manifest.game, "EEPROM");
-    assert!(manifest.save_path.ends_with("eeprom.bin"));
+    assert_eq!(manifest.game, "Xemu");
+    assert!(manifest.save_path.ends_with("xbox_hdd.qcow2"));
 
     Ok(())
 }

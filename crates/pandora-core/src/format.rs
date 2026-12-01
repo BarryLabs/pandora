@@ -11,7 +11,6 @@ pub fn human_bytes(size: u64) -> String {
     let mut unit = 0usize;
     let mut remainder = 0u64;
 
-    // The remainder of the last step is the fraction, so it is kept.
     while value >= 1024 && unit + 1 < UNITS.len() {
         remainder = value % 1024;
         value /= 1024;
@@ -22,7 +21,6 @@ pub fn human_bytes(size: u64) -> String {
         return format!("{value} B");
     }
 
-    // One decimal, but only when it says something.
     let tenths = ((remainder * 10) + 512) / 1024;
     if tenths == 0 {
         format!("{value} {}", UNITS[unit])
@@ -58,15 +56,15 @@ mod tests {
 
         assert_eq!(time_ago(now), Some("just now".to_string()));
         assert_eq!(
-            time_ago(now - Duration::from_secs(60 * 5)),
+            time_ago(now - Duration::from_mins(5)),
             Some("5 min ago".to_string())
         );
         assert_eq!(
-            time_ago(now - Duration::from_secs(3600 * 3)),
+            time_ago(now - Duration::from_hours(3)),
             Some("3 hours ago".to_string())
         );
         assert_eq!(
-            time_ago(now - Duration::from_secs(86_400 * 5)),
+            time_ago(now - Duration::from_hours(24 * 5)),
             Some("5 days ago".to_string())
         );
     }

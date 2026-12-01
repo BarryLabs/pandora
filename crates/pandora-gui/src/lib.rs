@@ -23,8 +23,6 @@ pub fn run(config: pandora_core::config::Config) -> Result<()> {
             .with_title("Pandora")
             .with_inner_size([1100.0, 720.0])
             .with_min_inner_size([640.0, 480.0]),
-        // The window sleeps when nothing is happening, so the app costs
-        // nothing while it is waiting.
         run_and_return: true,
         centered: true,
         ..Default::default()

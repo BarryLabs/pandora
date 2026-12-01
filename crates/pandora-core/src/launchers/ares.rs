@@ -22,7 +22,6 @@ impl Emulator for Ares {
     }
 
     fn candidate_paths() -> Vec<PathBuf> {
-        // No default: ares keeps saves beside the ROM unless a saves folder is set.
         Vec::new()
     }
 

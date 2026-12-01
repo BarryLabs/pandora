@@ -25,7 +25,6 @@ impl Emulator for Mame {
         #[cfg(target_os = "linux")]
         let candidates = [dirs::home_dir().map(|h| h.join(".mame"))];
 
-        // UNTESTED: written without access to a Mac. Verify before relying on it.
         #[cfg(target_os = "macos")]
         let candidates = [dirs::home_dir().map(|h| h.join(".mame"))];
 
@@ -45,7 +44,6 @@ impl Emulator for Mame {
             return Ok(Vec::new());
         }
 
-        // A machine folder or a single .nv file.
         named_entries(
             &nvram,
             |kind| kind.is_dir() || kind.is_file(),

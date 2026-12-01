@@ -4,6 +4,8 @@ use anyhow::Result;
 use crossterm::event::KeyCode;
 use pandora_core::backup;
 use pandora_core::cli::Launcher;
+use pandora_core::config::Config;
+use std::fmt::Write as _;
 
 impl App {
     pub fn handle_popup_input(&mut self, key: KeyCode) -> Result<bool> {
@@ -137,9 +139,43 @@ impl App {
             KeyCode::Down | KeyCode::Char('j') => self.next(),
             KeyCode::Up | KeyCode::Char('k') => self.previous(),
             KeyCode::Enter => self.select(),
+            KeyCode::Char('b') if self.screen == crate::state::Screen::Launchers => {
+                self.backup_all_for_launcher();
+            }
             _ => {}
         }
         Ok(())
+    }
+
+    /// Back up every game of the selected launcher, the same as
+    /// `pandora backup <launcher> --all`.
+    ///
+    /// Runs in the background and reports how many games were backed up, which
+    /// ones failed and why. Nothing is locked here: a locked backup would need
+    /// the password prompt on this thread, so it goes through the single-game
+    /// action instead.
+    pub(crate) fn backup_all_for_launcher(&mut self) {
+        let Some(launcher) = self.selected_launcher() else {
+            return;
+        };
+        if self.job.is_some() {
+            self.show_result("Something else is already running.".to_string(), true);
+            return;
+        }
+
+        let config = self.config.clone();
+        let label = format!("Backing up every {launcher} game...");
+        let (tx, rx) = std::sync::mpsc::channel();
+
+        std::thread::spawn(move || {
+            let _ = tx.send(backup_all(&config, launcher));
+        });
+
+        self.job = Some(Job {
+            label,
+            receiver: rx,
+            spinner: 0,
+        });
     }
 
     fn trigger_action(&mut self, action_index: usize) -> Result<()> {
@@ -153,8 +189,6 @@ impl App {
                 self.popup_input.clear();
                 self.show_popup = true;
                 if self.config.backup.default_encrypt {
-                    // The settings say every backup is locked, so there is no
-                    // need to ask.
                     self.popup_mode = PopupMode::Encrypt;
                 } else {
                     self.popup_mode = PopupMode::ConfirmEncrypt;
@@ -235,7 +269,6 @@ impl App {
             (false, None)
         };
 
-        // The unlocked copy only exists when the backup is locked.
         let keep_plaintext = encrypt && self.config.backup.keep_plaintext;
 
         let config = self.config.clone();
@@ -433,4 +466,39 @@ impl App {
             Err(e) => self.show_result(format!("✗ Could not delete it:\n{e:#}"), true),
         }
     }
+}
+
+/// Back up every game of one launcher, one at a time.
+///
+/// A game that fails does not stop the rest; every failure is reported with
+/// the reason it failed.
+pub(crate) fn backup_all(config: &Config, launcher: Launcher) -> JobResult {
+    let games = match launcher.find_games(Some(config)) {
+        Ok(games) => games,
+        Err(e) => return JobResult::Failed(format!("✗ Could not look for games:\n{e:#}")),
+    };
+    if games.is_empty() {
+        return JobResult::Failed(format!("No games found for {launcher}."));
+    }
+
+    let mut done = 0usize;
+    let mut failed: Vec<(String, String)> = Vec::new();
+    for game in &games {
+        match backup::backup_entry(config, launcher, game, None, false, false, None) {
+            Ok(_) => done += 1,
+            Err(e) => failed.push((game.name.clone(), format!("{e:#}"))),
+        }
+    }
+
+    if failed.is_empty() {
+        return JobResult::Done(format!(
+            "💾 Backed up {done} {launcher} games.\n\nEvery save is safe."
+        ));
+    }
+
+    let mut report = format!("Backed up {done} games, but {} failed:\n", failed.len());
+    for (name, reason) in &failed {
+        let _ = writeln!(report, "\n{name}:\n  {reason}");
+    }
+    JobResult::Failed(report)
 }

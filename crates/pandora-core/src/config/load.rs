@@ -21,14 +21,10 @@ impl Config {
         let config_path = Self::path()?;
 
         if !config_path.exists() {
-            // A config file that was asked for but is missing is a mistake,
-            // not something to quietly ignore.
             if env_path(CONFIG_PATH_VARS).is_some() {
                 bail!("Config file not found: {}...", config_path.display());
             }
 
-            // There is no config file, but there may still be a title
-            // database next to where it would go.
             let mut config = Self::default();
             config.load_title_db(config_path.parent())?;
             return Ok(config);
@@ -88,6 +84,7 @@ impl Config {
             Launcher::Citron => "CITRON_PATH",
             Launcher::Dolphin => "DOLPHIN_PATH",
             Launcher::Duckstation => "DUCKSTATION_PATH",
+            Launcher::Eden => "EDEN_PATH",
             Launcher::Flycast => "FLYCAST_PATH",
             Launcher::Lutris => "LUTRIS_PATH",
             Launcher::Mame => "MAME_PATH",
@@ -124,6 +121,7 @@ impl Config {
             Launcher::Citron => self.paths.citron.clone(),
             Launcher::Dolphin => self.paths.dolphin.clone(),
             Launcher::Duckstation => self.paths.duckstation.clone(),
+            Launcher::Eden => self.paths.eden.clone(),
             Launcher::Flycast => self.paths.flycast.clone(),
             Launcher::Lutris => self.paths.lutris.clone(),
             Launcher::Bottles => self.paths.bottles.clone(),

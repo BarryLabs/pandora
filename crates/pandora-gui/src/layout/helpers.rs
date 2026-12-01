@@ -21,8 +21,6 @@ pub(super) fn draw_coverage(
         let width = 280.0;
         let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 14.0), egui::Sense::hover());
 
-        // The percentage is a small number, so the cast is safe.
-        // A percentage is 0 to 100, so it fits a u16 and converts exactly.
         let filled = width * (f32::from(u16::try_from(percent).unwrap_or(100)) / 100.0);
         ui.painter()
             .rect_filled(rect, CornerRadius::same(7), palette.raised);
@@ -86,8 +84,6 @@ pub(super) fn panel(
         .corner_radius(CornerRadius::same(10))
         .inner_margin(12.0)
         .show(ui, |ui| {
-            // The panel is as big as the room it is given, so it never
-            // grows past its column.
             ui.set_height(ui.available_height());
             ui.set_width(ui.available_width());
 
@@ -169,12 +165,16 @@ pub(super) fn counts(rows: &[Row]) -> BTreeMap<String, (usize, usize)> {
     counts
 }
 
+/// How tall one game that wants attention is. The line of text, and the space
+/// under it, added up. The scroll area uses this to work out how many fit
+/// without making them all first.
+pub(super) const ATTENTION_ROW_HEIGHT: f32 = 22.0;
+
 /// One game that wants attention.
 pub(super) fn attention_row(palette: &Palette, ui: &mut egui::Ui, row: &Row, width: usize) {
     let colour = status_colour(palette, row.status);
     let note = row.status.label();
 
-    // The name is cut to leave room for the note.
     let name = elide(&row.name, width.saturating_sub(note.chars().count() + 4));
 
     ui.horizontal(|ui| {
@@ -184,7 +184,7 @@ pub(super) fn attention_row(palette: &Palette, ui: &mut egui::Ui, row: &Row, wid
             ui.label(RichText::new(note).color(colour).size(11.0));
         });
     });
-    ui.add_space(4.0);
+    ui.add_space(ATTENTION_ROW_HEIGHT - 18.0);
 }
 
 /// Cut a text to a width, with a mark when it does not fit.
@@ -212,7 +212,6 @@ pub(super) fn whole(value: f32) -> usize {
     if !value.is_finite() || value <= 0.0 {
         return 0;
     }
-    // Saturating float-to-int: the value is positive and finite here.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let n = value.min(f32::from(u16::MAX)) as usize;
     n

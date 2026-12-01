@@ -10,7 +10,6 @@ fn patterns_match_the_path_inside_the_save_folder() {
     assert!(should_exclude(Path::new("saves/cache.dat"), &patterns));
     assert!(!should_exclude(Path::new("saves/save.sav"), &patterns));
 
-    // A parent folder outside the backup is not part of the path.
     assert!(!should_exclude(
         Path::new("save.sav"),
         &["cache".to_string()]
@@ -156,7 +155,28 @@ fn glob_backtracking_handles_multiple_stars() {
     assert!(m("*.log"));
     assert!(!m("*X*d*"));
     assert!(!m("*Y*"));
-    // A `*` that must give back characters before the last literal.
     assert!(should_exclude(Path::new("aaab"), &["*ab".to_string()]));
     assert!(!should_exclude(Path::new("aaa"), &["*ab".to_string()]));
+}
+
+#[test]
+#[cfg(unix)]
+fn an_archive_with_a_symlink_entry_is_refused() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let archive = temp.path().join("hostile.zip");
+    let extract = temp.path().join("extracted");
+
+    let mut zip = zip::ZipWriter::new(fs::File::create(&archive)?);
+    zip.add_symlink(
+        "save.sav",
+        "/etc/passwd",
+        zip::write::SimpleFileOptions::default(),
+    )?;
+    zip.finish()?;
+
+    let err = unzip_file(&archive, &extract).expect_err("a symlink entry must be refused");
+    assert!(format!("{err:#}").contains("symbolic link"));
+    assert!(!extract.join("save.sav").exists());
+
+    Ok(())
 }

@@ -56,7 +56,6 @@ impl App {
             .alignment(Alignment::Center);
         frame.render_widget(header, chunks[0]);
 
-        // A rule under the title, so the page has a top edge.
         let rule = Paragraph::new("─".repeat(area_width(frame)));
         frame.render_widget(rule.style(Style::default().fg(pal.border)), chunks[1]);
 

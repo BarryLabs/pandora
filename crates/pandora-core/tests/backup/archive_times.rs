@@ -22,21 +22,20 @@ fn an_archive_keeps_the_time_of_each_file() -> anyhow::Result<()> {
 
     let temp = tempfile::tempdir()?;
     let config = xemu_config(temp.path());
-    let save = config.paths.xemu.as_ref().unwrap().join("eeprom.bin");
+    let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
     fs::create_dir_all(save.parent().unwrap())?;
     fs::write(&save, "save")?;
 
     let before = fs::metadata(&save)?.modified()?;
 
     let archive =
-        pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+        pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
 
-    let time = archive_time(&archive, "eeprom.bin")?;
+    let time = archive_time(&archive, "xbox_hdd.qcow2")?;
     let difference = time
         .duration_since(before)
         .unwrap_or_else(|_| before.duration_since(time).unwrap());
 
-    // The zip format keeps the time to the nearest two seconds.
     assert!(
         difference.as_secs() <= 2,
         "the archive says {time:?}, but the file was changed at {before:?}"
@@ -82,15 +81,15 @@ fn a_restored_file_keeps_its_time() -> anyhow::Result<()> {
 
     let temp = tempfile::tempdir()?;
     let config = xemu_config(temp.path());
-    let save = config.paths.xemu.as_ref().unwrap().join("eeprom.bin");
+    let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
     fs::create_dir_all(save.parent().unwrap())?;
     fs::write(&save, "save")?;
 
     let before = fs::metadata(&save)?.modified()?;
 
-    pandora_core::backup::backup(&config, Launcher::Xemu, "EEPROM", None, false, false, None)?;
+    pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
     fs::write(&save, "changed")?;
-    pandora_core::backup::restore(&config, Launcher::Xemu, "EEPROM", None, false, None)?;
+    pandora_core::backup::restore(&config, Launcher::Xemu, "Xemu", None, false, None)?;
 
     let after = fs::metadata(&save)?.modified()?;
     let difference = after

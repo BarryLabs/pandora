@@ -1,9 +1,9 @@
 use super::shared::print_json;
 use super::style;
+use crate::args::OutputFormat;
 use anyhow::Result;
-use clap::ValueEnum;
 use pandora_core::backup;
-use pandora_core::cli::{Launcher, OutputFormat};
+use pandora_core::cli::all_launchers;
 use pandora_core::config::Config;
 use serde::Serialize;
 
@@ -19,9 +19,7 @@ struct StatusLine {
 pub fn run(format: OutputFormat, quiet: bool, config: &Config) -> Result<()> {
     let mut statuses = Vec::new();
 
-    for launcher in Launcher::value_variants() {
-        // A launcher that cannot be read is left out, rather than failing the
-        // whole summary. `pandora list <launcher>` says why it failed.
+    for launcher in all_launchers() {
         let Ok(games) = launcher.find_games(Some(config)) else {
             continue;
         };
@@ -34,11 +32,10 @@ pub fn run(format: OutputFormat, quiet: bool, config: &Config) -> Result<()> {
         let mut outdated = 0usize;
 
         for g in &games {
-            let backups = backup::list_backups(config, *launcher, &g.name).unwrap_or_default();
+            let backups = backup::list_backups(config, launcher, &g.name).unwrap_or_default();
             backup_count += backups.len();
 
-            // A game with no backup has nothing to compare against.
-            if backup::is_outdated(config, *launcher, g).unwrap_or(true) {
+            if backup::is_outdated(config, launcher, g).unwrap_or(true) {
                 outdated += 1;
             }
         }

@@ -73,10 +73,8 @@ impl Emulator for Lutris {
     }
 
     fn candidate_paths() -> Vec<PathBuf> {
-        // Lutris is Linux-only.
         #[cfg(target_os = "linux")]
         let candidates = [
-            // The game definitions live in the data folder.
             dirs::data_dir().map(|d| d.join("lutris")),
             dirs::config_dir().map(|d| d.join("lutris")),
             dirs::home_dir().map(|h| h.join(".var/app/net.lutris.Lutris/data/lutris")),
@@ -120,14 +118,12 @@ impl Emulator for Lutris {
                 format!("Failed to parse Lutris game file: {}...", file.display())
             })?;
 
-            // A game from a store keeps its saves with that store, and the
-            // store's own launcher already looks there.
             if parsed.service.is_some() {
                 continue;
             }
 
             let Some(prefix) = parsed.game.and_then(|g| g.prefix) else {
-                continue; // Native game, or no prefix recorded.
+                continue;
             };
             if !prefix.is_dir() || !seen_prefixes.insert(prefix.clone()) {
                 continue;
@@ -139,7 +135,6 @@ impl Emulator for Lutris {
                     .unwrap_or_default()
             });
 
-            // The saves inside the prefix, each one a game of its own.
             let saves = find_saves(&prefix, &name);
             if saves.is_empty() {
                 continue;
@@ -150,8 +145,6 @@ impl Emulator for Lutris {
                     .file_name()
                     .map_or_else(|| name.clone(), |s| s.to_string_lossy().to_string());
 
-                // The folder is often named after the game, and saying it
-                // twice is just noise.
                 let name = if label.eq_ignore_ascii_case(&name) {
                     name.clone()
                 } else {
@@ -251,7 +244,6 @@ fn name_matches(folder: &str, game: &str) -> bool {
         return false;
     }
 
-    // Short names would match too much.
     if folder.len() < 4 || game.len() < 4 {
         return false;
     }

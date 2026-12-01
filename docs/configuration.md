@@ -156,7 +156,25 @@ Put `titles.toml` or `titles.json` next to your settings file:
 "dolphin:gzle" = "The Legend of Zelda: The Wind Waker"
 ```
 
-The key is the launcher, then the ID, in lower case.
+The key is the launcher, then the ID, in lower case. The same names can be
+written from the command line, which is less fiddly than editing the file by
+hand:
+
+```sh
+pandora titles set "switch:0400486024dec000" "The Legend of Zelda: Ocarina of Time"
+pandora titles list
+pandora titles unset "switch:0400486024dec000"
+```
+
+A Switch game can be named once for every Switch emulator, which all read the
+same title IDs, by giving the name to `switch` instead of to `yuzu`, `citron`,
+`torzu` or `eden`. A name given to one launcher still wins over the family's.
+
+A whole title database can be read in with `pandora titles import`, such as
+`US.en.json` from <https://github.com/blawar/titledb>, which would otherwise
+take a name for every game by hand. GameTDB cannot name a Switch save, because
+its Switch database is keyed by the game's cartridge code rather than its
+title ID.
 
 ## GameCube and Wii names
 
@@ -171,7 +189,7 @@ Names you write in `titles.toml` win over GameTDB.
 |----------|--------------|
 | `PANDORA_CONFIG_PATH` | Use this settings file instead of the usual one |
 | `PANDORA_BACKUP_PATH` | Keep the backups here |
-| `PANDORA_PASSWORD` | Use this password instead of asking |
+| `PANDORA_PASSWORD_FILE` | Read the password from the first line of this file instead of asking. The file must be private (mode `600`) and owned by you |
 | `<LAUNCHER>_PATH` | Find this launcher's saves here |
 
 For example, `STEAM_PATH` or `RETROARCH_PATH`.
