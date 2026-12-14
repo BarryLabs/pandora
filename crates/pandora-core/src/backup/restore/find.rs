@@ -1,35 +1,51 @@
 //! Finding the archive to restore, and the safety copies taken before a restore.
 
 use super::{
-    Config, Local, Path, PathBuf, Result, UNIX_EPOCH, backup_single_file, entry_count, fs,
-    is_backup_archive_name, is_internal_name, resolve_backup_path, unique_archive_path,
+    Config, Local, Path, PathBuf, Result, backup_single_file, compare_newest_first, entry_count,
+    fs, is_backup_archive_name, is_internal_name, resolve_backup_path, unique_archive_path,
     zip_dir_with_settings,
 };
 
 /// Find the most recent backup archive in any of the folders.
+///
+/// The newest backup is decided by its timestamp name, the same way
+/// [`list_backups`](super::super::list_backups) orders them, not by the file's
+/// modification time. A backup copied from another machine keeps its name and
+/// its place in the order even if the copy has a newer modification time.
 pub(super) fn latest_backup_path(backup_dirs: &[PathBuf]) -> Option<PathBuf> {
-    backup_dirs
-        .iter()
-        .filter_map(|dir| {
-            fs::read_dir(dir)
-                .ok()?
-                .filter_map(std::result::Result::ok)
-                .filter(|e| {
-                    let name = e.file_name().to_string_lossy().to_string();
-                    is_backup_archive_name(&name) && !is_internal_name(&name)
-                })
-                .max_by_key(|e| {
-                    e.metadata()
-                        .and_then(|m| m.modified())
-                        .unwrap_or(UNIX_EPOCH)
-                })
-                .map(|e| e.path())
-        })
-        .max_by_key(|path| {
-            path.metadata()
-                .and_then(|m| m.modified())
-                .unwrap_or(UNIX_EPOCH)
-        })
+    let mut found: Vec<(String, bool, PathBuf)> = Vec::new();
+
+    for dir in backup_dirs {
+        let Ok(entries) = fs::read_dir(dir) else {
+            continue;
+        };
+
+        for entry in entries.filter_map(std::result::Result::ok) {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if is_internal_name(&name) || !is_backup_archive_name(&name) {
+                continue;
+            }
+
+            let lower = name.to_ascii_lowercase();
+            let (id, encrypted) = if lower.ends_with(".zip.enc") {
+                (name[..name.len() - ".zip.enc".len()].to_string(), true)
+            } else {
+                (name[..name.len() - ".zip".len()].to_string(), false)
+            };
+
+            match found.iter_mut().find(|(existing, _, _)| *existing == id) {
+                Some(slot) if encrypted && !slot.1 => {
+                    slot.1 = true;
+                    slot.2 = entry.path();
+                }
+                None => found.push((id, encrypted, entry.path())),
+                Some(_) => {}
+            }
+        }
+    }
+
+    found.sort_by(|a, b| compare_newest_first(&a.0, &b.0));
+    found.into_iter().next().map(|(_, _, path)| path)
 }
 
 /// Copy the current save data next to the backups, so it can be recovered if
@@ -97,4 +113,35 @@ pub(in crate::backup) fn pick_archive(
             })
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::latest_backup_path;
+    use std::fs;
+    use std::path::PathBuf;
+
+    #[test]
+    fn the_newest_backup_is_chosen_by_name_not_modification_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let older = dir.path().join("20260101_120000.zip");
+        let newer = dir.path().join("20261201_120000.zip");
+        fs::write(&older, b"old").unwrap();
+        fs::write(&newer, b"new").unwrap();
+
+        // Give the older backup a much newer modification time, as happens
+        // when backups are copied or synced between machines.
+        let future = std::time::SystemTime::now() + std::time::Duration::from_hours(24);
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&older)
+            .unwrap()
+            .set_modified(future)
+            .unwrap();
+
+        assert_eq!(
+            latest_backup_path(&[PathBuf::from(dir.path())]),
+            Some(newer)
+        );
+    }
 }

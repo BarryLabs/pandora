@@ -17,6 +17,9 @@ pub struct BackupEntry {
     pub created: String,
     /// Archive size in bytes.
     pub size: u64,
+    /// The archive itself. Listing already knows where it is, so nothing has
+    /// to look for it again.
+    pub archive: PathBuf,
 }
 
 /// List all backups for a game, sorted newest to oldest by timestamp.
@@ -51,13 +54,17 @@ pub fn list_backups(config: &Config, launcher: Launcher, game: &str) -> Result<V
                 .and_then(|m| m.modified())
                 .map(fmt_modified_time)
                 .unwrap_or_default();
+            let archive = entry.path();
 
             match backups.iter_mut().find(|b| b.id == id) {
                 Some(existing) => {
+                    // A locked copy is the one to use, so it wins when both
+                    // are there.
                     if encrypted {
                         existing.encrypted = true;
                         existing.size = size;
                         existing.created = created;
+                        existing.archive = archive;
                     }
                 }
                 None => backups.push(BackupEntry {
@@ -65,6 +72,7 @@ pub fn list_backups(config: &Config, launcher: Launcher, game: &str) -> Result<V
                     encrypted,
                     created,
                     size,
+                    archive,
                 }),
             }
         }
@@ -80,7 +88,7 @@ pub fn list_backups(config: &Config, launcher: Launcher, game: &str) -> Result<V
 /// the same second, the second one gets a number on the end: `_1`, `_2`, and so
 /// on. Those numbers have to be compared as numbers, or `_10` would sort before
 /// `_2` and the retention rules would keep the wrong backups.
-fn compare_newest_first(a: &str, b: &str) -> std::cmp::Ordering {
+pub(super) fn compare_newest_first(a: &str, b: &str) -> std::cmp::Ordering {
     let (a_base, a_num) = split_collision_suffix(a);
     let (b_base, b_num) = split_collision_suffix(b);
 

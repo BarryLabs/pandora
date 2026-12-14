@@ -1,5 +1,77 @@
 # Changelog
 
+## 0.8.3
+
+### Changed
+
+- **An exported pack is one locked file.** `pandora export` used to write a
+  plain zip of the backup folder, so every game name and every path in it was
+  readable by whatever held the file — a sync folder, a file server, a stick
+  left in a drawer. The pack is now a locked file in the same format as an
+  encrypted backup, so the outside is all ciphertext and the names are only
+  readable once the pack is opened with its password. A pack that has been cut
+  short or changed fails to open, which is checked without a sidecar file.
+- **The pack is written straight into the encryption.** The archive goes into
+  the encrypted stream as it is built, so the plaintext never exists on disk
+  and the pack is never held in memory, however large the backup folder is.
+- **Packs written before this still import.** A plain zip pack is read as one,
+  with no password, so nothing that was exported earlier is stranded.
+
+### Fixed
+
+- **Looking for saves looks at each game once, not twice.** A game's save
+  folder was walked once for its size and again for its age, and its backups
+  were listed once for the interface and again to tell what changed. Both
+  now come from one look at the disk, so `pandora status` and the two
+  interfaces answer sooner on a machine with many games.
+- **The graphical interface backs up everything without searching the disk
+  again for every game.** It looked each game up before backing it up, which
+  repeated the whole search once per game; it now backs up the games the
+  scan already found. Checking backups reuses the file it just listed instead
+  of looking for it a second time.
+- **The terminal and graphical interfaces take `--config` and `--backup-dir`,
+  like the command line tool**, and the terminal interface takes `--no-color`.
+- **Groundwork for remote storage.** `pandora_core::storage` stores encrypted
+  backups as opaque objects behind a `Backend` trait, with a local
+  implementation and a "new machine" recovery test; no cloud service is
+  connected yet.
+- **Both interfaces were tuned for clarity and speed.** The terminal interface
+  now starts search only when you press `/`, so `q` and the other shortcuts
+  keep working; refreshing the dashboard cannot interrupt a running backup,
+  passwords are wiped as soon as they are used, and encrypting every game asks
+  for the password in the interface. Its text uses readable contrast in every
+  theme, width-aware alignment for wide characters, and an event-driven loop
+  that sleeps when nothing is happening. The graphical interface uses shared
+  spacing, type and radius tokens, golden-ratio panels, click-only selection,
+  fitted text, and repaints only while animating or busy.
+
+### Fixed
+
+- **The password file is read as documented.** Only its first line is used,
+  and a symbolic link is refused rather than followed to a private file.
+- **The newest backup is decided the same way everywhere.** Restoring and
+  diffing without an ID used the file's modification time, which changes when
+  backups are copied or synced, while listing and pruning used the timestamp
+  name. `diff`, `status` and the newest backup all use the timestamp name now.
+- **`diff` reads locked backups and shared save folders.** It unlocks an
+  encrypted backup before listing its files, and compares only the files that
+  belong to a game when several games share a folder.
+- **`--since` sees edits inside a save folder**, and applies to one named game
+  as well as `--all`. An absurdly large span is refused instead of overflowing.
+- **`pandora config` honors `--config`** when showing the settings file and
+  its status; `config set` refuses to overwrite a scalar setting with a table.
+- **`pandora backups` shows backups of uninstalled games**, and `prune --dry-run`
+  prints the IDs it would remove.
+- **`restore --dry-run` checks the password and the checksum**, warns about a
+  broken checksum, and no longer prints the entry count twice. A malformed
+  checksum file is reported as broken rather than missing.
+- **`export` leaves other files alone**, skipping only internal safety copies
+  and refusing to overwrite an existing pack.
+- **Custom backup output names keep their stem** when encrypted, and a failed
+  encrypted backup leaves no partial file behind. `-y` avoids the game-choice
+  prompt in `backup`, and `--all -o <file>` is refused instead of giving every
+  game the same output path.
+
 ## 0.8.2
 
 ### Changed
@@ -41,6 +113,11 @@
 - **`describe_restore` no longer reports a destination the restore would
   refuse.**
 - **Symlink and duplicate entries in a backup archive are refused.**
+- **Windows builds compile.** `LockFile` was called with the arguments of
+  `LockFileEx`, so the Windows code could not be compiled at all, and the
+  restore lock would have blocked instead of failing at once had the argument
+  simply been dropped. `OpenProcess` was compared against `0` rather than
+  against a null handle.
 
 ### New
 

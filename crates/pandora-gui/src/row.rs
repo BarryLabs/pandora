@@ -30,8 +30,9 @@ pub struct Row {
     pub launcher: String,
     /// The core launcher identity, when this is a real discovered game.
     pub launcher_id: Option<pandora_core::cli::Launcher>,
-    /// The real save path, when this is a real discovered game.
-    pub save_path: Option<std::path::PathBuf>,
+    /// The game itself, when this is a real discovered game. It is kept here
+    /// so a backup starts without searching the disk for the game again.
+    pub game: Option<pandora_core::Game>,
     /// Whether the newest backup is encrypted.
     pub encrypted: bool,
     /// Its name.

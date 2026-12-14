@@ -14,12 +14,17 @@ The local tool is ready to back up and restore on one machine. Offering it as
 a service needs work that is not in the code yet, and is tracked here so it is
 not mistaken for done:
 
-- [ ] A storage backend that keeps encrypted backups as opaque objects, with
-      the format in [format.md](format.md) as the contract
+- [x] A storage backend that keeps encrypted backups as opaque objects, with
+      the format in [format.md](format.md) as the contract. `pandora_core::storage`
+      defines the `Backend` trait and a local `LocalBackend`; cloud providers
+      can implement the same trait.
 - [ ] An authentication and authorization model for devices and accounts
 - [ ] Quotas, upload limits and per-tenant isolation
 - [ ] A documented retention and deletion guarantee
-- [ ] A "new machine" recovery test as the acceptance test for the service
+- [x] A "new machine" recovery test as the acceptance test for the service,
+      in `crates/pandora-core/tests/storage.rs`: an encrypted backup and its
+      checksum stored as opaque objects on one machine are recovered on a
+      second machine with a different config and no shared paths.
 
 Until then, `pandora export` and `pandora import` move backups between your own
 machines. They are local tools: do not point them at a file you did not make

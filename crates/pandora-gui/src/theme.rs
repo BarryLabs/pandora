@@ -14,7 +14,7 @@ use egui::{Color32, Stroke};
 use pandora_core::theme::ThemeName;
 
 /// The colors of one theme, as the window sees them.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Palette {
     /// The inside of the box.
     pub background: Color32,
@@ -74,7 +74,7 @@ impl Palette {
                 highlight: Color32::from_rgb(189, 147, 249),
                 selected: Color32::from_rgb(68, 54, 86),
                 text: Color32::from_rgb(248, 248, 242),
-                muted: Color32::from_rgb(98, 114, 164),
+                muted: Color32::from_rgb(150, 164, 210),
                 success: Color32::from_rgb(80, 250, 123),
                 warning: Color32::from_rgb(241, 250, 140),
                 error: Color32::from_rgb(255, 85, 85),
@@ -89,7 +89,7 @@ impl Palette {
                 highlight: Color32::from_rgb(137, 180, 250),
                 selected: Color32::from_rgb(49, 44, 66),
                 text: Color32::from_rgb(205, 214, 244),
-                muted: Color32::from_rgb(108, 112, 134),
+                muted: Color32::from_rgb(147, 154, 186),
                 success: Color32::from_rgb(166, 227, 161),
                 warning: Color32::from_rgb(249, 226, 175),
                 error: Color32::from_rgb(243, 139, 168),
@@ -122,6 +122,66 @@ impl Palette {
             blur: 8,
             spread: 0,
             color: Color32::from_black_alpha(90),
+        }
+    }
+}
+
+/// The WCAG relative luminance of a color, from its sRGB channels.
+#[must_use]
+pub fn luminance(color: Color32) -> f32 {
+    let channel = |value: u8| {
+        let linear = f32::from(value) / 255.0;
+        if linear <= 0.040_45 {
+            linear / 12.92
+        } else {
+            (linear + 0.055).mul_add(1.0 / 1.055, 0.0).powf(2.4)
+        }
+    };
+
+    0.715_2f32.mul_add(
+        channel(color.g()),
+        0.072_2f32.mul_add(channel(color.b()), 0.212_6 * channel(color.r())),
+    )
+}
+
+/// The contrast ratio between two colors, from 1 to 21.
+///
+/// Small text needs at least 4.5 on every surface it is drawn on.
+#[must_use]
+pub fn contrast(a: Color32, b: Color32) -> f32 {
+    let (light, dark) = if luminance(a) >= luminance(b) {
+        (luminance(a), luminance(b))
+    } else {
+        (luminance(b), luminance(a))
+    };
+    (light + 0.05) / (dark + 0.05)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Palette, contrast};
+    use pandora_core::theme::ThemeName;
+
+    #[test]
+    fn muted_text_is_readable_on_every_surface() {
+        for theme in ThemeName::ALL {
+            let palette = Palette::of(theme);
+            for surface in [palette.background, palette.surface, palette.raised] {
+                assert!(
+                    contrast(palette.muted, surface) >= 4.5,
+                    "{theme:?} muted text on {surface:?} is only {:.2}:1",
+                    contrast(palette.muted, surface)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn body_text_and_buttons_have_strong_contrast() {
+        for theme in ThemeName::ALL {
+            let palette = Palette::of(theme);
+            assert!(contrast(palette.text, palette.surface) >= 7.0);
+            assert!(contrast(palette.background, palette.glow) >= 4.5);
         }
     }
 }

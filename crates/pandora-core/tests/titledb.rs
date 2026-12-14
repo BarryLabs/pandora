@@ -256,3 +256,39 @@ fn an_import_refuses_what_it_cannot_read() -> anyhow::Result<()> {
 
     Ok(())
 }
+
+#[test]
+fn a_database_that_is_too_large_to_read_is_refused() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("titles.json");
+    fs::File::create(&path)?.set_len(513 * 1024 * 1024)?;
+
+    let error = load(&path).unwrap_err();
+    assert!(error.to_string().contains("larger than"));
+    Ok(())
+}
+
+#[test]
+fn own_shape_import_respects_overwrite() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let file = temp.path().join("titles.json");
+    fs::write(
+        &file,
+        r#"{ "titles": { "dolphin:gzle": "New Name", "switch:0400": "Switch Game" } }"#,
+    )?;
+
+    let mut db = TitleDb::default();
+    db.set("dolphin", "gzle", "My Name");
+
+    let imported = db.import(&file, "switch", false)?;
+    assert_eq!(imported.kept, 1);
+    assert_eq!(imported.added, 1);
+    assert_eq!(db.titles["dolphin:gzle"], "My Name");
+
+    let imported = db.import(&file, "switch", true)?;
+    assert_eq!(imported.replaced, 1);
+    assert_eq!(imported.kept, 1);
+    assert_eq!(db.titles["dolphin:gzle"], "New Name");
+
+    Ok(())
+}

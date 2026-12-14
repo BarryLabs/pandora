@@ -1,7 +1,7 @@
 //! Background work: looking for saves, checking and backing up, and taking results back.
 
 use super::scan::scan;
-use super::{App, Job, JobResult, Status, TryRecvError, mpsc};
+use super::{App, Job, JobResult, PendingAction, Status, TryRecvError, Zeroizing, mpsc};
 
 impl App {
     /// Whether a job is running.
@@ -29,7 +29,9 @@ impl App {
                         .count();
                     let broken = checks
                         .iter()
-                        .filter(|c| c.status == ChecksumStatus::Mismatch)
+                        .filter(|c| {
+                            matches!(c.status, ChecksumStatus::Mismatch | ChecksumStatus::Broken)
+                        })
                         .count();
                     let unchecked = checks
                         .iter()
@@ -66,11 +68,14 @@ impl App {
             return;
         }
 
-        let targets: Vec<(pandora_core::cli::Launcher, String)> = self
+        // The scan already found these games and their save paths, so each one
+        // is backed up as it was found. Looking every game up again would
+        // search the whole disk once per game.
+        let targets: Vec<(pandora_core::cli::Launcher, pandora_core::Game)> = self
             .rows
             .iter()
             .filter(|row| row.status != Status::Good)
-            .filter_map(|row| row.launcher_id.map(|id| (id, row.name.clone())))
+            .filter_map(|row| row.launcher_id.zip(row.game.clone()))
             .collect();
 
         if targets.is_empty() {
@@ -78,23 +83,38 @@ impl App {
             return;
         }
 
+        if self.config.backup.default_encrypt {
+            self.ask_for_password(PendingAction::BackupAll);
+            return;
+        }
+
+        self.run_backup_all(targets, None);
+    }
+
+    /// Run the batch backup, with a password if encryption is on.
+    pub(super) fn run_backup_all(
+        &mut self,
+        targets: Vec<(pandora_core::cli::Launcher, pandora_core::Game)>,
+        password: Option<Zeroizing<String>>,
+    ) {
         let config = self.config.clone();
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             let encrypt = config.backup.default_encrypt;
             let keep_plaintext = config.backup.keep_plaintext;
+            let pass = password.as_deref().map(String::as_str);
             let total = targets.len();
             let mut done = 0usize;
             let mut failed = 0usize;
             for (launcher, game) in &targets {
-                match pandora_core::backup::backup(
+                match pandora_core::backup::backup_entry(
                     &config,
                     *launcher,
                     game,
                     None,
                     encrypt,
                     keep_plaintext,
-                    None,
+                    pass,
                 ) {
                     Ok(_) => done += 1,
                     Err(_) => failed += 1,
@@ -115,6 +135,11 @@ impl App {
             receiver: rx,
         });
         self.message = None;
+    }
+
+    /// Look for saves again, for instance after settings have changed.
+    pub fn refresh(&mut self) {
+        self.start_scan();
     }
 
     /// Look for saves on another thread.

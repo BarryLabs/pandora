@@ -31,7 +31,6 @@ use anyhow::{Context, Result, bail};
 use chrono::Local;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 use zeroize::Zeroizing;
 
 /// Replace characters that are illegal in file names with an underscore.
@@ -73,20 +72,27 @@ pub fn find_game(config: &Config, launcher: Launcher, game: &str) -> Result<Game
 /// Timestamps only have a second of resolution, so two backups made in the
 /// same second would otherwise overwrite each other. The number keeps both.
 struct ReservedArchive {
-    path: PathBuf,
+    paths: Vec<PathBuf>,
     committed: bool,
 }
 
 impl ReservedArchive {
-    const fn new(path: PathBuf) -> Self {
+    fn new(path: PathBuf) -> Self {
         Self {
-            path,
+            paths: vec![path],
             committed: false,
         }
     }
 
     fn path(&self) -> &Path {
-        &self.path
+        &self.paths[0]
+    }
+
+    fn reserve(&mut self, path: PathBuf) -> Result<()> {
+        crate::file::create_private_file_new(&path)
+            .with_context(|| format!("Failed to reserve backup file {}...", path.display()))?;
+        self.paths.push(path);
+        Ok(())
     }
 
     const fn commit(&mut self) {
@@ -97,7 +103,9 @@ impl ReservedArchive {
 impl Drop for ReservedArchive {
     fn drop(&mut self) {
         if !self.committed {
-            let _ = fs::remove_file(&self.path);
+            for path in &self.paths {
+                let _ = fs::remove_file(path);
+            }
         }
     }
 }
@@ -113,7 +121,14 @@ fn unique_archive_path(dir: &Path, id: &str, suffix: &str) -> Result<ReservedArc
         };
 
         let path = dir.join(name);
-        match crate::file::create_private_file_new(&path) {
+        let mut enc_name = path.as_os_str().to_os_string();
+        enc_name.push(".enc");
+        let taken = path.exists() || (suffix == ".zip" && PathBuf::from(enc_name).exists());
+        match if taken {
+            Err(std::io::ErrorKind::AlreadyExists.into())
+        } else {
+            crate::file::create_private_file_new(&path)
+        } {
             Ok(file) => {
                 drop(file);
                 return Ok(ReservedArchive::new(path));
@@ -278,6 +293,13 @@ pub fn backup_entry(
 
     let manifest = manifest::Manifest::new(launcher, entry);
 
+    // The encrypted copy is always `<plain path>.enc`, so a custom output
+    // name such as `hades.save` stays `hades.save.enc` rather than being
+    // renamed to `hades.zip.enc`.
+    let mut enc_name = zip_file.as_os_str().to_os_string();
+    enc_name.push(".enc");
+    let enc_path = PathBuf::from(enc_name);
+
     let pass = if encrypt {
         Some(match password {
             Some(p) => Zeroizing::new(p.to_string()),
@@ -301,7 +323,7 @@ pub fn backup_entry(
     // Encrypted, and no plaintext wanted: the zip is encrypted as it is made,
     // so the saves never sit on disk unlocked.
     if let (Some(pass), false) = (&pass, keep_plaintext) {
-        let enc_path = zip_file.with_extension("zip.enc");
+        reservation.reserve(enc_path.clone())?;
         archive::backup_encrypted(
             source,
             &enc_path,
@@ -310,9 +332,9 @@ pub fn backup_entry(
             &config.backup,
             &manifest,
         )?;
-        drop(reservation);
-        let _ = fs::remove_file(&zip_file);
         write_checksum(&enc_path).context("Failed to write the checksum for the backup...")?;
+        reservation.commit();
+        let _ = fs::remove_file(&zip_file);
         return Ok(enc_path);
     }
 
@@ -329,9 +351,10 @@ pub fn backup_entry(
         return Ok(zip_file);
     };
 
-    let enc_path = zip_file.with_extension("zip.enc");
+    reservation.reserve(enc_path.clone())?;
     crypto::encrypt_file(&zip_file, &enc_path, &pass, &config.encryption)?;
     write_checksum(&enc_path).context("Failed to write the checksum for the backup...")?;
+    reservation.commit();
 
     if !keep_plaintext {
         fs::remove_file(&zip_file)

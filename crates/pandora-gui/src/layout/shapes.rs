@@ -1,6 +1,7 @@
 //! Choosing the shape to draw, and the bar along the top.
 
 use super::{Align, App, CornerRadius, Layout, RichText, Shape, Stroke};
+use crate::design;
 
 impl App {
     /// Draw the interface in the shape it is in.
@@ -27,17 +28,32 @@ impl App {
             }
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button("Back up selected").clicked() {
+                if ui
+                    .button(RichText::new("↻").size(design::TYPE_BODY))
+                    .on_hover_text("Look for saves again")
+                    .clicked()
+                {
+                    self.refresh();
+                }
+
+                ui.add_space(design::SPACE_SM);
+                if ui
+                    .add(design::primary_button(&self.palette, "Back up selected"))
+                    .clicked()
+                {
                     self.backup_selected();
                 }
-                ui.add_space(6.0);
-                if ui.button("Restore latest").clicked() {
+                ui.add_space(design::SPACE_SM);
+                if ui
+                    .add(design::secondary_button(&self.palette, "Restore latest"))
+                    .clicked()
+                {
                     self.restore_selected();
                 }
             });
         });
 
-        ui.add_space(12.0);
+        ui.add_space(design::SPACE_MD);
     }
 
     /// The shape buttons, so the shapes can be looked at.
@@ -47,20 +63,27 @@ impl App {
         ui.horizontal(|ui| {
             for shape in Shape::ALL {
                 let picked = shape == self.shape;
-                let button =
-                    egui::Button::new(RichText::new(shape.label()).size(11.0).color(if picked {
-                        palette.background
-                    } else {
-                        palette.muted
-                    }))
-                    .fill(if picked { palette.glow } else { palette.raised })
-                    .stroke(Stroke::new(1.0, palette.border))
-                    .corner_radius(CornerRadius::same(6));
+                let button = egui::Button::new(
+                    RichText::new(shape.label())
+                        .size(design::TYPE_CAPTION)
+                        .color(if picked {
+                            palette.background
+                        } else {
+                            palette.muted
+                        })
+                        .strong(),
+                )
+                .fill(if picked { palette.glow } else { palette.raised })
+                .stroke(Stroke::new(
+                    1.0,
+                    if picked { palette.glow } else { palette.border },
+                ))
+                .corner_radius(CornerRadius::same(design::RADIUS_SM));
 
                 if ui.add(button).clicked() {
                     self.shape = shape;
                 }
-                ui.add_space(6.0);
+                ui.add_space(design::SPACE_SM);
             }
         });
     }

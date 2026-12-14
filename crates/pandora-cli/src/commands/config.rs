@@ -3,16 +3,15 @@ use pandora_core::config::Config;
 use std::path::Path;
 
 /// Print where the config file is, and optionally what is in it.
-pub fn run(show: bool) -> Result<()> {
-    let path = Config::path()?;
+pub fn run(path: &Path, show: bool) -> Result<()> {
     println!("Config path: {}", path.display());
-    println!("Status: {}", status(&path));
+    println!("Status: {}", status(path));
     println!("GameTDB: {}", gametdb_status());
 
     if show {
         if path.exists() {
             println!();
-            println!("{}", std::fs::read_to_string(&path)?);
+            println!("{}", std::fs::read_to_string(path)?);
         } else {
             println!("No config file to display.");
         }
@@ -61,7 +60,7 @@ fn status(path: &std::path::Path) -> String {
     if !path.exists() {
         return "not found (defaults in use)".to_string();
     }
-    match Config::load() {
+    match Config::from_file(path) {
         Ok(_) => "valid".to_string(),
         Err(e) => format!("INVALID: {e:#}"),
     }
@@ -73,5 +72,22 @@ fn gametdb_status() -> String {
         Some(path) if path.is_file() => format!("found at {}", path.display()),
         Some(path) => format!("not found (place `wiitdb.xml` at {})", path.display()),
         None => "not found (no config directory)".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::status;
+
+    #[test]
+    fn status_checks_the_given_file_not_the_default() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "ui.no_color = true\n")?;
+        assert_eq!(status(&path), "valid");
+
+        std::fs::write(&path, "ui = [not valid toml\n")?;
+        assert!(status(&path).starts_with("INVALID:"));
+        Ok(())
     }
 }

@@ -5,6 +5,7 @@
 
 pub mod anim;
 pub mod app;
+pub mod design;
 pub mod layout;
 pub mod row;
 pub mod settings;

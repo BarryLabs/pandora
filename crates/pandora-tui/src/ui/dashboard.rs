@@ -1,24 +1,34 @@
 //! The main screen: the overview tiles, the coverage bar, and the attention list.
 
-use super::text::attention_summary;
-use super::{
-    Alignment, App, Block, BorderType, Borders, Constraint, Direction, Frame, ItemKind, Layout,
-    Line, List, ListItem, ListState, Modifier, Palette, Paragraph, Rect, Span, Style,
+use super::design::{
+    self, ATTENTION, BAR_EMPTY, BAR_FULL, BAR_TICK, body, emphasis, muted, panel, selected,
 };
+use super::text::{attention_summary, display_width, fit};
+use super::{App, Palette};
+use crate::app::ItemKind;
+use crate::theme::Role;
 use pandora_core::format::{human_bytes, time_ago};
+use ratatui::{
+    Frame,
+    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    style::Style,
+    text::{Line, Span},
+    widgets::{List, ListItem, ListState, Paragraph},
+};
+
 impl App {
     /// The overview of everything.
     pub(super) fn draw_dashboard(&self, frame: &mut Frame, area: Rect, narrow: bool, short: bool) {
         let pal = self.palette();
 
         if self.dashboard.games == 0 && self.dashboard.backups == 0 {
-            let msg = if self.job.is_some() {
+            let msg = if self.job.is_some() || self.dashboard_job.is_some() {
                 "Looking at your saves…"
             } else {
                 "Nothing to show yet.\n\nPandora looks for the saves of the games you have played.\nRun `pandora list` to see what it found."
             };
             let msg = Paragraph::new(msg)
-                .style(Style::default().fg(pal.text))
+                .style(body(pal))
                 .alignment(Alignment::Center);
             frame.render_widget(msg, area);
             return;
@@ -91,82 +101,100 @@ impl App {
             .collect();
 
         let tiles = [
-            (dash.games.to_string(), "games", pal.accent),
-            (dash.backups.to_string(), "backups", pal.accent_alt),
+            (dash.games.to_string(), "games", Role::Accent),
+            (dash.backups.to_string(), "backups", Role::AccentAlt),
             (
                 dash.without_backup.to_string(),
                 "need a backup",
                 if dash.without_backup == 0 {
-                    pal.success
+                    Role::Success
                 } else {
-                    pal.error
+                    Role::Error
                 },
             ),
-            (human_bytes(dash.size), "on disk", pal.highlight),
+            (human_bytes(dash.size), "on disk", Role::Highlight),
         ];
 
-        for (index, (value, label, colour)) in tiles.iter().enumerate() {
+        for (index, (value, label, role)) in tiles.iter().enumerate() {
             let Some(tile) = areas.get(index) else {
                 continue;
             };
+            let inner_width = design::inner_width(tile.width);
+            let value = fit(value, inner_width);
 
-            let paragraph = Paragraph::new(value.as_str())
-                .style(Style::default().fg(*colour).add_modifier(Modifier::BOLD))
+            let paragraph = Paragraph::new(value)
+                .style(emphasis(*pal, *role))
                 .alignment(Alignment::Center)
-                .block(
-                    Block::default()
-                        .borders(Borders::ALL)
-                        .border_type(BorderType::Rounded)
-                        .border_style(Style::default().fg(pal.border))
-                        .title(format!(" {label} "))
-                        .title_alignment(Alignment::Center)
-                        .title_style(Style::default().fg(pal.text)),
-                );
+                .block(panel(*pal, format!(" {label} ")));
 
             frame.render_widget(paragraph, *tile);
         }
     }
 
-    /// The bar that says how much is backed up.
+    /// The bar that says how much is backed up, with quarter marks.
     pub(super) fn draw_coverage(&self, frame: &mut Frame, area: Rect, pal: &Palette) {
         let dash = &self.dashboard;
         let total = dash.games.max(1);
         let covered = total.saturating_sub(dash.without_backup);
-        let percent = covered * 100 / total;
+        let percent = covered.saturating_mul(100) / total;
 
-        let bar_width = ((area.width as usize) / 3).clamp(8, 28);
+        let bar_width = (usize::from(area.width) / 3).clamp(8, 28);
         let filled = bar_width * covered / total;
 
-        let mut lines = vec![Line::from(vec![
-            Span::styled(" Coverage ", Style::default().fg(pal.text)),
-            Span::styled("█".repeat(filled), Style::default().fg(pal.accent)),
-            Span::styled(
-                "░".repeat(bar_width - filled),
-                Style::default().fg(pal.border),
-            ),
-            Span::styled(
-                format!("  {percent}%"),
-                Style::default()
-                    .fg(pal.highlight)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(
-                format!("  {covered}/{total}"),
-                Style::default().fg(pal.text),
-            ),
-        ])];
+        let mut cells = vec![BAR_EMPTY; bar_width];
+        for mark in 1..4 {
+            let position = bar_width * mark / 4;
+            if position < bar_width {
+                cells[position] = BAR_TICK;
+            }
+        }
+        for cell in &mut cells[..filled] {
+            if *cell != BAR_TICK {
+                *cell = BAR_FULL;
+            }
+        }
+        let gauge: String = cells[..filled].iter().collect();
+        let rest: String = cells[filled..].iter().collect();
 
-        let status = match (dash.without_backup, dash.changed) {
-            (0, 0) => Line::from(Span::styled(
-                "          all backed up",
-                Style::default().fg(pal.success),
-            )),
-            (missing, changed) => Line::from(Span::styled(
-                format!("          {}", attention_summary(missing, changed)),
-                Style::default().fg(pal.accent_alt),
-            )),
+        let percent_label = format!("  {percent}%");
+        let count_label = format!("  {covered}/{total}");
+        let first_line = Line::from(vec![
+            Span::styled(" Coverage ", body(*pal)),
+            Span::styled(gauge, emphasis(*pal, Role::Accent)),
+            Span::styled(rest, Style::default().fg(pal.border)),
+            Span::styled(percent_label, emphasis(*pal, Role::Highlight)),
+            Span::styled(count_label, muted(*pal)),
+        ]);
+
+        let indent = display_width(" Coverage ")
+            + bar_width
+            + display_width(&format!("  {percent}%  {covered}/{total}"));
+        let summary = attention_summary(dash.without_backup, dash.changed);
+        let status = if dash.without_backup == 0 && dash.changed == 0 {
+            "all backed up"
+        } else {
+            summary.as_str()
         };
-        lines.push(status);
+        let role = if dash.without_backup == 0 && dash.changed == 0 {
+            Role::Success
+        } else {
+            Role::AccentAlt
+        };
+
+        // Indent the status under the gauge when it fits, or start at the
+        // left edge so a long summary is never clipped.
+        let indent = if indent + display_width(status) <= usize::from(area.width) {
+            indent
+        } else {
+            0
+        };
+        let lines = vec![
+            first_line,
+            Line::from(vec![
+                Span::raw(" ".repeat(indent)),
+                Span::styled(status, emphasis(*pal, role)),
+            ]),
+        ];
 
         frame.render_widget(Paragraph::new(lines), area);
     }
@@ -178,9 +206,11 @@ impl App {
             return;
         }
 
+        let (primary, _) = design::split_golden(area.width);
         let columns = Layout::default()
             .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(60), Constraint::Percentage(40)])
+            .spacing(1)
+            .constraints([Constraint::Length(primary), Constraint::Min(0)])
             .split(area);
 
         self.draw_attention(frame, columns[0], pal);
@@ -192,62 +222,41 @@ impl App {
         let dash = &self.dashboard;
 
         if dash.items.is_empty() {
-            let block = Block::default()
-                .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .title(" Needs attention ")
-                .title_alignment(Alignment::Left)
-                .border_style(Style::default().fg(pal.border))
-                .title_style(Style::default().fg(pal.text));
+            let block = panel(*pal, " Needs attention ");
             frame.render_widget(block, area);
             return;
         }
 
+        let width = design::inner_width(area.width).saturating_sub(2);
         let items: Vec<ListItem> = dash
             .items
             .iter()
             .map(|item| {
-                let note = match item.kind {
-                    ItemKind::NoBackup => "no backup yet".to_string(),
-                    ItemKind::Changed => item
-                        .changed
-                        .and_then(time_ago)
-                        .map_or_else(|| "changed".to_string(), |when| format!("changed {when}")),
+                let (note, role) = match item.kind {
+                    ItemKind::NoBackup => ("no backup yet".to_string(), Role::Error),
+                    ItemKind::Changed => (
+                        item.changed.and_then(time_ago).map_or_else(
+                            || "changed".to_string(),
+                            |when| format!("changed {when}"),
+                        ),
+                        Role::AccentAlt,
+                    ),
                 };
 
-                let colour = match item.kind {
-                    ItemKind::NoBackup => pal.error,
-                    ItemKind::Changed => pal.accent_alt,
-                };
-
-                let width = area.width.saturating_sub(6) as usize;
-                let name_width = width.saturating_sub(note.chars().count() + 2);
+                let name_width = width.saturating_sub(display_width(&note) + 5);
+                let name = fit(&format!("{ATTENTION} {}", item.game), name_width);
 
                 ListItem::new(Line::from(vec![
-                    Span::styled(
-                        format!("{:<name_width$}", item.game, name_width = name_width),
-                        Style::default().fg(pal.text),
-                    ),
-                    Span::styled(note, Style::default().fg(colour)),
+                    Span::styled(name, body(*pal)),
+                    Span::raw(" "),
+                    Span::styled(note, emphasis(*pal, role)),
                 ]))
             })
             .collect();
 
         let list = List::new(items)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .border_type(BorderType::Rounded)
-                    .title(" Needs attention ")
-                    .border_style(Style::default().fg(pal.border))
-                    .title_style(Style::default().fg(pal.text)),
-            )
-            .highlight_style(
-                Style::default()
-                    .fg(pal.highlight)
-                    .bg(pal.highlight_bg)
-                    .add_modifier(Modifier::BOLD),
-            )
+            .block(panel(*pal, " Needs attention "))
+            .highlight_style(selected(*pal))
             .highlight_symbol("› ");
 
         let mut state = ListState::default();

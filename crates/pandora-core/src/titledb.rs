@@ -94,6 +94,15 @@ impl TitleDb {
             return Ok(Self::default());
         }
 
+        let metadata = std::fs::metadata(path)
+            .with_context(|| format!("Failed to read title database: {}...", path.display()))?;
+        if metadata.len() > MAX_DB_SIZE {
+            bail!(
+                "{} is larger than the {MAX_DB_SIZE} bytes of a title database Pandora reads...",
+                path.display()
+            );
+        }
+
         let text = std::fs::read_to_string(path)
             .with_context(|| format!("Failed to read title database: {}...", path.display()))?;
         let context = || format!("Failed to parse title database: {}...", path.display());
@@ -234,11 +243,13 @@ impl<'de> Visitor<'de> for Seed<'_> {
     fn visit_map<A: MapAccess<'de>>(mut self, mut map: A) -> Result<Self::Value, A::Error> {
         while let Some(key) = map.next_key::<String>()? {
             if key.eq_ignore_ascii_case("titles") {
-                let names: HashMap<String, String> = map.next_value()?;
                 self.mode = Mode::Ours;
-                for (key, name) in names {
-                    self.keep_or_set(&key, &name);
-                }
+                let mut names = OursSeed {
+                    db: self.db,
+                    imported: &mut self.imported,
+                    overwrite: self.overwrite,
+                };
+                map.next_value_seed(&mut names)?;
                 continue;
             }
 
@@ -254,7 +265,13 @@ impl<'de> Visitor<'de> for Seed<'_> {
             match (entry.id, entry.name) {
                 (Some(id), Some(name)) if !name.trim().is_empty() => {
                     let key = key_in(self.owner, &id);
-                    self.keep_or_set(&key, name.trim());
+                    keep_or_set(
+                        self.db,
+                        &mut self.imported,
+                        self.overwrite,
+                        &key,
+                        name.trim(),
+                    );
                 }
                 _ => self.imported.skipped += 1,
             }
@@ -271,21 +288,50 @@ impl<'de> Visitor<'de> for Seed<'_> {
     }
 }
 
-impl Seed<'_> {
-    /// Add a name, or replace one that is there when the import says so.
-    fn keep_or_set(&mut self, key: &str, name: &str) {
-        match self.db.titles.get(key) {
-            Some(existing) if existing == name || !self.overwrite => {
-                self.imported.kept += 1;
-            }
-            Some(_) => {
-                self.db.titles.insert(key.to_string(), name.to_string());
-                self.imported.replaced += 1;
-            }
-            None => {
-                self.db.titles.insert(key.to_string(), name.to_string());
-                self.imported.added += 1;
-            }
+/// Reads Pandora's own `titles` map one entry at a time.
+struct OursSeed<'a> {
+    db: &'a mut TitleDb,
+    imported: &'a mut Imported,
+    overwrite: bool,
+}
+
+impl<'de> DeserializeSeed<'de> for &mut OursSeed<'_> {
+    type Value = ();
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
+        deserializer.deserialize_map(self)
+    }
+}
+
+impl<'de> Visitor<'de> for &mut OursSeed<'_> {
+    type Value = ();
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        formatter.write_str("Pandora's titles map")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        while let Some(key) = map.next_key::<String>()? {
+            let name = map.next_value::<String>()?;
+            keep_or_set(self.db, self.imported, self.overwrite, &key, &name);
+        }
+        Ok(())
+    }
+}
+
+/// Add a name, or replace one that is there when the import says so.
+fn keep_or_set(db: &mut TitleDb, imported: &mut Imported, overwrite: bool, key: &str, name: &str) {
+    match db.titles.get(key) {
+        Some(existing) if existing == name || !overwrite => {
+            imported.kept += 1;
+        }
+        Some(_) => {
+            db.titles.insert(key.to_string(), name.to_string());
+            imported.replaced += 1;
+        }
+        None => {
+            db.titles.insert(key.to_string(), name.to_string());
+            imported.added += 1;
         }
     }
 }

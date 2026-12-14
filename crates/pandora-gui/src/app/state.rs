@@ -1,6 +1,8 @@
 //! The types the interface keeps: what a job reports, what a scan found, and
 //! the operations waiting on a password.
 
+use std::collections::BTreeMap;
+
 use super::{PathBuf, Receiver, Row};
 
 /// What the app is showing.
@@ -32,6 +34,10 @@ pub enum JobResult {
 pub struct Summary {
     /// The launchers that have saves.
     pub launchers: Vec<(String, usize)>,
+    /// How many games each launcher has, and how many are backed up.
+    /// Worked out once when the scan finishes, so drawing never has to walk
+    /// every row again.
+    pub by_launcher: BTreeMap<String, (usize, usize)>,
     /// How many games there are.
     pub games: usize,
 }
@@ -40,6 +46,7 @@ pub struct Summary {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PendingAction {
     Backup,
+    BackupAll,
     Restore,
 }
 

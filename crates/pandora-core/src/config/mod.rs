@@ -265,7 +265,7 @@ fn set_at(table: &mut toml::Table, key: &str, value: toml::Value) -> Result<()> 
             .or_insert_with(|| toml::Value::Table(toml::Table::new()));
 
         if !entry.is_table() {
-            *entry = toml::Value::Table(toml::Table::new());
+            bail!("The setting '{part}' is not a table, so it cannot hold other settings...");
         }
 
         current = entry
@@ -323,5 +323,46 @@ fn default_steam_path() -> Option<PathBuf> {
     #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
     {
         dirs::home_dir().map(|h| h.join(".local/share/Steam"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::set_at;
+
+    #[test]
+    fn setting_under_a_scalar_does_not_destroy_the_scalar() {
+        let mut table = toml::Table::new();
+        table.insert("backup".to_string(), toml::Value::String("oops".into()));
+        let error = set_at(
+            &mut table,
+            "backup.retention_count",
+            toml::Value::Integer(3),
+        );
+        assert!(error.is_err());
+        assert_eq!(
+            table.get("backup").and_then(toml::Value::as_str),
+            Some("oops"),
+            "the scalar must be left alone"
+        );
+    }
+
+    #[test]
+    fn setting_under_a_new_table_works() {
+        let mut table = toml::Table::new();
+        set_at(
+            &mut table,
+            "backup.retention_count",
+            toml::Value::Integer(3),
+        )
+        .unwrap();
+        assert_eq!(
+            table
+                .get("backup")
+                .and_then(|v| v.as_table())
+                .and_then(|t| t.get("retention_count"))
+                .and_then(toml::Value::as_integer),
+            Some(3)
+        );
     }
 }

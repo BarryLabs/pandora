@@ -34,6 +34,39 @@ impl Config {
             .with_context(|| format!("Failed to load config from {}...", config_path.display()))
     }
 
+    /// Load settings, applying command-line overrides.
+    ///
+    /// A missing `--config` path is an error, while the default config file
+    /// may be absent. `--backup-dir` and `--no-color` override what the file
+    /// says for this run only.
+    pub fn load_with_overrides(
+        config_path: Option<&std::path::Path>,
+        backup_dir: Option<&std::path::Path>,
+        no_color: bool,
+    ) -> Result<Self> {
+        let mut config = match config_path {
+            Some(path) => Self::from_file(path).with_context(|| {
+                format!(
+                    "Could not load the settings file {}. Fix it, or remove it to use the defaults...",
+                    path.display()
+                )
+            })?,
+            None => Self::load().context(
+                "Could not load configuration. Fix or remove the config file, \
+             or run `pandora config` to see its location.",
+            )?,
+        };
+
+        if let Some(dir) = backup_dir {
+            config.paths.backup_dir = Some(dir.to_path_buf());
+        }
+        if no_color {
+            config.ui.no_color = true;
+        }
+
+        Ok(config)
+    }
+
     /// Load a config file.
     pub fn from_file(path: impl AsRef<std::path::Path>) -> Result<Self> {
         let path = path.as_ref();
@@ -151,5 +184,31 @@ impl Config {
     /// Where these settings came from.
     pub fn source_path(&self) -> Result<PathBuf> {
         self.source.clone().map_or_else(Self::path, Ok)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Config;
+    use std::path::Path;
+
+    #[test]
+    fn overrides_apply_only_to_the_loaded_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "[paths]\nbackup_dir = \"/original\"\n").unwrap();
+
+        let config =
+            Config::load_with_overrides(Some(&path), Some(Path::new("/override")), true).unwrap();
+        assert_eq!(config.paths.backup_dir.unwrap(), Path::new("/override"));
+        assert!(config.ui.no_color);
+        assert_eq!(config.source.as_deref(), Some(path.as_path()));
+    }
+
+    #[test]
+    fn a_missing_explicit_settings_path_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing.toml");
+        assert!(Config::load_with_overrides(Some(&missing), None, false).is_err());
     }
 }

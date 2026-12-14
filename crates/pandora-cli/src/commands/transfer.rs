@@ -2,10 +2,13 @@ use anyhow::Result;
 use pandora_core::config::Config;
 use std::path::Path;
 
-/// Pack every backup into one file, to move to another machine.
+/// Pack every backup into one locked file, to move to another machine.
 pub fn export(file: &Path, config: &Config) -> Result<()> {
     let path = pandora_core::backup::export(config, file)?;
-    println!("Wrote the backups to {}", path.display());
+    println!(
+        "Wrote the backups to {}, locked with your password.",
+        path.display()
+    );
     Ok(())
 }
 

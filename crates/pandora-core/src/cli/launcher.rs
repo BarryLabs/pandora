@@ -205,12 +205,13 @@ impl Launcher {
         }
 
         match self {
-            Self::Eden | Self::Yuzu | Self::Citron | Self::Torzu => {
-                name.strip_prefix("Switch_").or_else(|| {
+            Self::Eden | Self::Yuzu | Self::Citron | Self::Torzu => name
+                .strip_prefix("Switch_")
+                .or_else(|| {
                     name.rsplit_once('[')
                         .and_then(|(_, id)| id.strip_suffix(']'))
                 })
-            }
+                .filter(|id| is_title_id(id)),
             _ => None,
         }
     }
@@ -391,5 +392,32 @@ fn apply_save_overrides(launcher: Launcher, games: &mut Vec<Game>, config: &Conf
             save_path: path.clone(),
             files: None,
         });
+    }
+}
+
+/// A Nintendo Switch title ID is sixteen hexadecimal digits.
+fn is_title_id(id: &str) -> bool {
+    id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Launcher;
+
+    #[test]
+    fn bracketed_title_ids_must_be_hex() {
+        assert_eq!(
+            Launcher::Eden.raw_id_from_name("Hades [0100F2C0115B6000]"),
+            Some("0100F2C0115B6000")
+        );
+        assert_eq!(
+            Launcher::Eden.raw_id_from_name("Switch_0100F2C0115B6000"),
+            Some("0100F2C0115B6000")
+        );
+        assert_eq!(Launcher::Eden.raw_id_from_name("Hades [DLC]"), None);
+        assert_eq!(
+            Launcher::Eden.raw_id_from_name("Hades [0100F2C0115B60ZZ]"),
+            None
+        );
     }
 }

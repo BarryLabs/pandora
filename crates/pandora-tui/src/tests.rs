@@ -87,7 +87,7 @@ fn restoring_a_locked_backup_asks_for_the_password() {
 
     app.handle_popup_input(KeyCode::Char('s')).unwrap();
     app.handle_popup_input(KeyCode::Char('e')).unwrap();
-    assert_eq!(app.popup_input, "se");
+    assert_eq!(app.popup_input.as_str(), "se");
 }
 
 /// A locked backup can be restored once the password is given.
@@ -329,25 +329,23 @@ fn the_dashboard_moves_through_the_games() {
     assert_eq!(app.dashboard_selected, 1);
 }
 
-/// Every launcher the engine knows about has a picture to go with it.
-///
-/// The two lists are in different places, so this keeps them together.
+/// Every launcher has a clean, unique label with no variation selectors.
 #[test]
-fn every_launcher_has_a_picture() {
-    for launcher in pandora_core::cli::all_launchers() {
+fn launcher_labels_are_clean() {
+    let labels: Vec<_> = pandora_core::cli::all_launchers()
+        .iter()
+        .map(|launcher| launcher.label())
+        .collect();
+    assert_eq!(labels.len(), pandora_core::cli::all_launchers().len());
+    let unique: std::collections::BTreeSet<_> = labels.iter().copied().collect();
+    assert_eq!(unique.len(), labels.len(), "launcher labels must be unique");
+    for label in labels {
+        assert_ne!(label, "");
         assert!(
-            crate::app::LAUNCHER_EMOJI
-                .iter()
-                .any(|(known, _)| *known == launcher),
-            "{launcher} has no picture"
+            label.chars().all(|c| c.is_ascii_alphanumeric() || c == ' '),
+            "non-plain characters in {label}"
         );
     }
-
-    assert_eq!(
-        crate::app::LAUNCHER_EMOJI.len(),
-        pandora_core::cli::all_launchers().len(),
-        "there are more pictures than launchers"
-    );
 }
 
 /// The dashboard says one thing about the state of the backups, not several.
@@ -419,7 +417,7 @@ fn backing_up_every_game_reports_each_failure() {
     );
 
     let app = App::with_config(config);
-    let result = crate::handlers::backup_all(&app.config, Launcher::Xemu);
+    let result = crate::handlers::backup_all(&app.config, Launcher::Xemu, None);
 
     match result {
         crate::app::JobResult::Failed(report) => {
@@ -465,4 +463,146 @@ fn backing_up_every_game_refuses_while_another_job_runs() {
         "the user is told why nothing started"
     );
     drop(tx);
+}
+
+/// Search starts with `/` so `q` and `t` stay shortcuts on the games screen.
+#[test]
+fn search_does_not_swallow_global_shortcuts() {
+    let (_temp, mut app) = app_with_a_locked_backup();
+    app.screen = crate::state::Screen::Games;
+
+    assert!(
+        !app.handle_search(KeyCode::Char('q')),
+        "q must reach the global shortcut when not searching"
+    );
+    assert!(
+        !app.handle_search(KeyCode::Char('t')),
+        "t must reach the theme shortcut when not searching"
+    );
+
+    assert!(app.handle_search(KeyCode::Char('/')));
+    assert!(app.searching);
+    assert!(app.handle_search(KeyCode::Char('q')));
+    assert_eq!(app.search, "q");
+    assert_eq!(
+        app.key_row(80),
+        "[type] search   [↑↓] choose   [Enter] actions   [Esc] clear"
+    );
+
+    assert!(!app.handle_search(KeyCode::Enter));
+    assert!(
+        !app.searching,
+        "Enter accepts the search and returns to shortcuts"
+    );
+}
+
+/// Refreshing the dashboard never interrupts a running backup or restore.
+#[test]
+fn refreshing_does_not_interrupt_running_work() {
+    let (_temp, mut app) = app_with_a_locked_backup();
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.job = Some(crate::app::Job {
+        label: "busy".to_string(),
+        receiver: rx,
+        spinner: 0,
+    });
+
+    app.refresh_dashboard();
+
+    assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("busy"));
+    assert!(app.dashboard_job.is_some());
+
+    for _ in 0..2000 {
+        app.check_job();
+        if app.dashboard_job.is_none() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(app.dashboard_job.is_none(), "the refresh finished");
+    assert_eq!(app.job.as_ref().map(|j| j.label.as_str()), Some("busy"));
+    drop(tx);
+}
+
+/// The password is wiped as soon as the popup is submitted.
+#[test]
+fn password_popup_wipes_the_password_on_submit() {
+    let (_temp, mut app) = app_with_a_locked_backup();
+
+    app.handle_action_keys(KeyCode::Char('1')).unwrap();
+    app.handle_popup_input(KeyCode::Char('y')).unwrap();
+    for key in "secret".chars() {
+        app.handle_popup_input(KeyCode::Char(key)).unwrap();
+    }
+    app.handle_popup_input(KeyCode::Enter).unwrap();
+
+    assert!(
+        app.popup_input.is_empty(),
+        "the password must not linger in memory"
+    );
+    assert!(!app.pending_backup_all);
+    wait(&mut app);
+    assert!(matches!(
+        app.popup_mode,
+        PopupMode::Result {
+            is_error: false,
+            ..
+        }
+    ));
+}
+
+/// Batch backup with default encryption asks for the password up front.
+#[test]
+fn batch_backup_asks_for_a_password_when_encrypted() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let xemu = root.join("xemu");
+    fs::create_dir_all(&xemu).unwrap();
+    fs::write(xemu.join("xbox_hdd.qcow2"), "save").unwrap();
+
+    let mut config = Config {
+        paths: EmulatorPaths {
+            xemu: Some(xemu),
+            backup_dir: Some(root.join("backups")),
+            ..Default::default()
+        },
+        encryption: EncryptionSettings {
+            argon_memory: 32,
+            argon_iterations: 1,
+        },
+        ..Default::default()
+    };
+    config.backup.default_encrypt = true;
+
+    let mut app = App::with_config(config);
+    let index = app
+        .launchers
+        .iter()
+        .position(|(launcher, _)| *launcher == Launcher::Xemu)
+        .expect("the xemu launcher was not found");
+    app.selected_launcher = index;
+
+    app.backup_all_for_launcher();
+
+    assert_eq!(app.popup_mode, PopupMode::Encrypt);
+    assert!(app.pending_backup_all);
+    assert!(
+        app.job.is_none(),
+        "no work starts before the password is given"
+    );
+
+    for key in "secret".chars() {
+        app.handle_popup_input(KeyCode::Char(key)).unwrap();
+    }
+    app.handle_popup_input(KeyCode::Enter).unwrap();
+    assert!(app.popup_input.is_empty());
+    assert!(!app.pending_backup_all);
+    wait(&mut app);
+
+    match &app.popup_mode {
+        PopupMode::Result { message, is_error } => {
+            assert!(!is_error, "the batch backup failed: {message}");
+        }
+        other => panic!("expected a result popup, got {other:?}"),
+    }
 }

@@ -4,6 +4,9 @@ use super::{App, Dashboard, Job, JobResult, MessageType, backup, mpsc};
 
 impl App {
     /// Work out the dashboard numbers in the background.
+    ///
+    /// A refresh never replaces a job that is already running, so backing up
+    /// or restoring a game is never interrupted by `r`.
     pub(crate) fn refresh_dashboard(&mut self) {
         let config = self.config.clone();
         let launchers = self.launchers.clone();
@@ -13,7 +16,7 @@ impl App {
             let _ = tx.send(JobResult::Dashboard(Dashboard::build(&config, &launchers)));
         });
 
-        self.job = Some(Job {
+        self.dashboard_job = Some(Job {
             label: "Looking at your saves...".to_string(),
             receiver: rx,
             spinner: 0,
@@ -35,24 +38,36 @@ impl App {
         }
     }
 
-    /// Finish the work that was going on, if it is done.
-    pub(crate) fn check_job(&mut self) {
-        let Some(job) = self.job.as_mut() else {
-            return;
-        };
+    /// Finish the work that is going on, if it is done.
+    ///
+    /// Returns whether a job finished, so the event loop can draw its result.
+    pub(crate) fn check_job(&mut self) -> bool {
+        let mut changed = false;
 
-        job.spinner = (job.spinner + 1) % crate::state::SPINNER.len();
-
-        let Ok(result) = job.receiver.try_recv() else {
-            return;
-        };
-
-        self.job = None;
-
-        match result {
-            JobResult::Dashboard(dashboard) => self.dashboard = dashboard,
-            JobResult::Done(message) => self.show_result(message, false),
-            JobResult::Failed(message) => self.show_result(message, true),
+        if let Some(job) = self.job.as_mut() {
+            job.spinner = (job.spinner + 1) % crate::state::SPINNER.len();
+            if let Ok(result) = job.receiver.try_recv() {
+                self.job = None;
+                match result {
+                    JobResult::Dashboard(dashboard) => self.dashboard = dashboard,
+                    JobResult::Done(message) => self.show_result(message, false),
+                    JobResult::Failed(message) => self.show_result(message, true),
+                }
+                changed = true;
+            }
         }
+
+        if let Some(job) = self.dashboard_job.as_mut() {
+            job.spinner = (job.spinner + 1) % crate::state::SPINNER.len();
+            if let Ok(result) = job.receiver.try_recv() {
+                self.dashboard_job = None;
+                if let JobResult::Dashboard(dashboard) = result {
+                    self.dashboard = dashboard;
+                    changed = true;
+                }
+            }
+        }
+
+        changed
     }
 }

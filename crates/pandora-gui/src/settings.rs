@@ -4,6 +4,7 @@
 //! for the command line and the terminal interface as well.
 
 use crate::app::{App, validate_backup_dir};
+use crate::design;
 use crate::theme::Palette;
 use egui::{Align2, RichText, Ui};
 use pandora_core::config::Config;
@@ -29,7 +30,10 @@ impl App {
             return;
         }
 
-        if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+        // Leave Escape to the password prompt if one is open at the same time.
+        if self.action.is_none()
+            && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
             self.settings.open = false;
             return;
         }
@@ -42,26 +46,29 @@ impl App {
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
-            .anchor(Align2::RIGHT_TOP, egui::vec2(-24.0, 56.0))
+            .anchor(Align2::RIGHT_TOP, egui::vec2(-design::SPACE_XL, 56.0))
             .frame(
                 egui::Frame::new()
                     .fill(palette.raised)
                     .stroke(egui::Stroke::new(1.0, palette.border))
-                    .corner_radius(egui::CornerRadius::same(10))
-                    .inner_margin(12.0),
+                    .corner_radius(egui::CornerRadius::same(design::RADIUS_MD))
+                    .inner_margin(design::SPACE_MD),
             )
             .show(ui.ctx(), |ui| {
                 ui.set_width(360.0);
 
                 self.draw_look(ui, palette);
-                ui.add_space(8.0);
+                ui.add_space(design::SPACE_SM);
                 self.draw_backups(ui, palette);
-                ui.add_space(8.0);
+                ui.add_space(design::SPACE_SM);
                 self.draw_file(ui, palette);
-                ui.add_space(8.0);
+                ui.add_space(design::SPACE_SM);
 
                 ui.horizontal(|ui| {
-                    if ui.button("Close").clicked() {
+                    if ui
+                        .add(design::secondary_button(&palette, "Close"))
+                        .clicked()
+                    {
                         self.settings.open = false;
                     }
                 });
@@ -268,7 +275,14 @@ impl App {
         };
 
         match Config::set_value_at(&path, key, value) {
-            Ok(()) => self.message = Some(format!("{key} saved")),
+            Ok(()) => {
+                self.message = Some(format!("{key} saved"));
+                // Discovery settings change what the window should show, so
+                // look for saves again rather than leaving stale rows on screen.
+                if key.starts_with("paths.") || key.starts_with("backup.") {
+                    self.start_scan();
+                }
+            }
             Err(e) => self.message = Some(format!("Could not save {key}: {e}")),
         }
     }

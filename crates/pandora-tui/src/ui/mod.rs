@@ -1,24 +1,24 @@
 //! The terminal interface's drawing. Each screen and popup is drawn by its own
-//! file here, and this one holds the entry point.
+//! file here, and this one holds the entry point and the shared chrome.
 
 mod dashboard;
+mod design;
 mod lists;
 mod popups;
 mod text;
-use text::area_width;
+use design::{body, emphasis, muted};
 #[cfg(test)]
 mod tests;
 
-use crate::app::{App, ItemKind};
-use crate::state::{Action, PopupMode, SPINNER, Screen};
-use crate::theme::{Palette, palette_for};
+use crate::app::App;
+use crate::state::{MessageType, SPINNER, Screen};
+use crate::theme::{Palette, Role, palette_for};
 use ratatui::{
     Frame,
-    layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Modifier, Style},
-    text::{Line, Span, Text},
-    widgets::ListState,
-    widgets::{Block, BorderType, Borders, Clear, List, ListItem, Padding, Paragraph},
+    layout::{Alignment, Constraint, Direction, Layout},
+    style::Style,
+    text::{Line, Span},
+    widgets::Paragraph,
 };
 
 impl App {
@@ -47,17 +47,15 @@ impl App {
             ])
             .split(frame.area());
 
-        let header = Paragraph::new("Pandora's Box")
-            .style(
-                Style::default()
-                    .fg(pal.highlight)
-                    .add_modifier(Modifier::BOLD),
-            )
-            .alignment(Alignment::Center);
-        frame.render_widget(header, chunks[0]);
+        let inner_width = usize::from(chunks[0].width);
+        let brand = Span::styled(" Pandora's Box ", emphasis(pal, Role::Highlight));
+        let theme = Span::styled(format!(" {} ", self.config.ui.theme.label()), muted(pal));
+        let gap = inner_width.saturating_sub(brand.width() + theme.width());
+        let header = Line::from(vec![brand, Span::raw(" ".repeat(gap)), theme]);
+        frame.render_widget(Paragraph::new(header), chunks[0]);
 
-        let rule = Paragraph::new("─".repeat(area_width(frame)));
-        frame.render_widget(rule.style(Style::default().fg(pal.border)), chunks[1]);
+        let rule = Paragraph::new("─".repeat(inner_width)).style(Style::default().fg(pal.border));
+        frame.render_widget(rule, chunks[1]);
 
         match self.screen {
             Screen::Dashboard => {
@@ -72,15 +70,10 @@ impl App {
         // The footer has two lines. The top one says what is happening or what
         // just happened. The bottom one always shows the keys, so an error
         // never hides how to get out.
-        let status_text = if let Some(job) = &self.job {
-            let frame_icon = SPINNER[job.spinner % SPINNER.len()];
-            format!("{frame_icon} {}", job.label)
-        } else {
-            self.message.clone().unwrap_or_default()
-        };
+        let status = self.status_line(pal);
         let status_style = match self.message_type {
-            crate::state::MessageType::Error => Style::default().fg(pal.error),
-            crate::state::MessageType::Info => Style::default().fg(pal.text),
+            MessageType::Error => Style::default().fg(pal.text_color(Role::Error)),
+            MessageType::Info => body(pal),
         };
 
         let footer_chunks = Layout::default()
@@ -93,20 +86,44 @@ impl App {
             .split(chunks[3]);
 
         frame.render_widget(
-            Paragraph::new(status_text)
+            Paragraph::new(status)
                 .style(status_style)
                 .alignment(Alignment::Center),
             footer_chunks[0],
         );
         frame.render_widget(
-            Paragraph::new(self.key_row())
-                .style(Style::default().fg(pal.border))
+            Paragraph::new(self.key_row(usize::from(size.width)))
+                .style(muted(pal))
                 .alignment(Alignment::Center),
             footer_chunks[1],
         );
 
         if self.show_popup {
             self.draw_popup(frame);
+        }
+    }
+
+    /// A spinner while work is running, or the last message otherwise.
+    fn status_line(&self, pal: Palette) -> Line<'static> {
+        let job = self.job.as_ref().or(self.dashboard_job.as_ref());
+        if let Some(job) = job {
+            let frame_icon = SPINNER[job.spinner % SPINNER.len()];
+            return Line::from(vec![
+                Span::styled(format!("{frame_icon} "), emphasis(pal, Role::Highlight)),
+                Span::styled(job.label.clone(), body(pal)),
+            ]);
+        }
+
+        match (&self.message, self.message_type) {
+            (Some(message), MessageType::Error) => Line::from(vec![
+                Span::styled("✗ ", emphasis(pal, Role::Error)),
+                Span::styled(message.clone(), body(pal)),
+            ]),
+            (Some(message), MessageType::Info) => Line::from(Span::styled(
+                message.clone(),
+                emphasis(pal, Role::AccentAlt),
+            )),
+            (None, _) => Line::raw(""),
         }
     }
 }

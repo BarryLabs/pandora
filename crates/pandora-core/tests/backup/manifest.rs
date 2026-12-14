@@ -2,6 +2,30 @@ use pandora_core::backup::manifest;
 use pandora_core::cli::Launcher;
 use pandora_core::config::{Config, EmulatorPaths};
 use std::fs;
+use std::io::Write as _;
+
+/// A pack is locked with a password read from the environment, and the
+/// environment is shared by every test in this binary, so the cases that pack
+/// a pack take turns and put the variable back as they found it.
+static PACK_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lock_a_pack_with_password(temp: &std::path::Path) -> std::path::PathBuf {
+    let file = temp.join("password");
+    let mut opened = fs::File::create(&file).unwrap();
+    opened.write_all(b"a test password").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    // SAFETY: the pack tests take `PACK_LOCK`, and nothing else in this binary
+    // reads a password from the environment.
+    #[allow(unsafe_code)]
+    unsafe {
+        std::env::set_var("PANDORA_PASSWORD_FILE", &file);
+    }
+    file
+}
 
 fn xemu_config(root: &std::path::Path) -> Config {
     Config {
@@ -333,9 +357,11 @@ fn a_deleted_backup_can_be_put_back() -> anyhow::Result<()> {
 
 #[test]
 fn every_backup_can_be_packed_up_and_brought_back() -> anyhow::Result<()> {
+    let _packing = PACK_LOCK.lock().unwrap();
     unsafe { std::env::remove_var("XEMU_PATH") };
 
     let temp = tempfile::tempdir()?;
+    lock_a_pack_with_password(temp.path());
     let config = xemu_config(temp.path());
     let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
     fs::create_dir_all(save.parent().unwrap())?;
@@ -343,7 +369,7 @@ fn every_backup_can_be_packed_up_and_brought_back() -> anyhow::Result<()> {
 
     pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
 
-    let packed = temp.path().join("all.zip");
+    let packed = temp.path().join("all.pndr");
     pandora_core::backup::export(&config, &packed)?;
 
     let other = Config {
@@ -369,9 +395,11 @@ fn every_backup_can_be_packed_up_and_brought_back() -> anyhow::Result<()> {
 fn exported_and_imported_backups_are_private() -> anyhow::Result<()> {
     use std::os::unix::fs::PermissionsExt;
 
+    let _packing = PACK_LOCK.lock().unwrap();
     unsafe { std::env::remove_var("XEMU_PATH") };
 
     let temp = tempfile::tempdir()?;
+    lock_a_pack_with_password(temp.path());
     let config = xemu_config(temp.path());
     let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
     fs::create_dir_all(save.parent().unwrap())?;
@@ -379,7 +407,7 @@ fn exported_and_imported_backups_are_private() -> anyhow::Result<()> {
 
     pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, false, false, None)?;
 
-    let packed = temp.path().join("all.zip");
+    let packed = temp.path().join("all.pndr");
     pandora_core::backup::export(&config, &packed)?;
     assert_eq!(fs::metadata(&packed)?.permissions().mode() & 0o777, 0o600);
 
@@ -606,5 +634,133 @@ fn import_refuses_a_pack_that_escapes_the_backup_folder() -> anyhow::Result<()> 
     assert!(format!("{error:#}").contains("unsafe path"));
     assert!(!temp.path().join("escaped.zip").exists());
 
+    Ok(())
+}
+
+#[test]
+fn diff_only_compares_the_files_of_a_shared_save_folder() -> anyhow::Result<()> {
+    unsafe { std::env::remove_var("DOLPHIN_PATH") };
+
+    let temp = tempfile::tempdir()?;
+    let dolphin = temp.path().join("dolphin");
+    let card = dolphin.join("GC/Card A");
+    fs::create_dir_all(&card)?;
+    fs::write(card.join("AB-RABE-one.gci"), "one")?;
+    fs::write(card.join("AB-RABE-two.gci"), "two")?;
+    fs::write(card.join("OTHER-x.gci"), "other")?;
+
+    let config = Config {
+        paths: EmulatorPaths {
+            dolphin: Some(dolphin),
+            backup_dir: Some(temp.path().join("backups")),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    pandora_core::backup::backup(&config, Launcher::Dolphin, "RABE", None, false, false, None)?;
+
+    fs::write(card.join("AB-RABE-one.gci"), "one changed")?;
+    fs::write(card.join("OTHER-x.gci"), "unrelated change")?;
+    fs::write(card.join("UNREL.gci"), "unrelated file")?;
+
+    let difference =
+        pandora_core::backup::diff_since_last_backup(&config, Launcher::Dolphin, "RABE")?;
+    assert_eq!(difference.changed, vec!["AB-RABE-one.gci".to_string()]);
+    assert!(
+        difference.added.is_empty(),
+        "unrelated files must not show up: {:?}",
+        difference.added
+    );
+    assert_eq!(difference.removed, [] as [String; 0]);
+    Ok(())
+}
+
+/// Only runs in the child process, with its own password file.
+#[test]
+fn diff_encrypted_child() {
+    let Some(dir) = std::env::var_os("PANDORA_TEST_DIFF_DIR") else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    let result = (|| -> anyhow::Result<()> {
+        unsafe { std::env::remove_var("XEMU_PATH") };
+        let mut config = xemu_config(&dir);
+        config.encryption.argon_memory = 32;
+        config.encryption.argon_iterations = 1;
+        let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
+        fs::create_dir_all(save.parent().unwrap())?;
+        fs::write(&save, "save")?;
+
+        pandora_core::backup::backup(&config, Launcher::Xemu, "Xemu", None, true, false, None)?;
+        fs::write(&save, "save changed")?;
+        let difference =
+            pandora_core::backup::diff_since_last_backup(&config, Launcher::Xemu, "Xemu")?;
+        assert_eq!(difference.changed, vec!["xbox_hdd.qcow2".to_string()]);
+        Ok(())
+    })();
+    match result {
+        Ok(()) => println!("OK:diff"),
+        Err(error) => println!("ERR:{error}"),
+    }
+}
+
+#[test]
+fn diff_can_read_an_encrypted_backup() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let pass_file = dir.path().join("pass");
+    fs::write(&pass_file, "secret\n")?;
+    pandora_core::file::restrict(&pass_file)?;
+
+    let out = std::process::Command::new(std::env::current_exe()?)
+        .args(["manifest::diff_encrypted_child", "--exact", "--nocapture"])
+        .env("PANDORA_TEST_DIFF_DIR", dir.path())
+        .env("PANDORA_PASSWORD_FILE", &pass_file)
+        .output()?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("OK:diff"), "got: {stdout}");
+    Ok(())
+}
+
+#[test]
+fn two_encrypted_backups_in_the_same_second_do_not_collide() -> anyhow::Result<()> {
+    unsafe { std::env::remove_var("XEMU_PATH") };
+
+    let temp = tempfile::tempdir()?;
+    let config = xemu_config(temp.path());
+    let save = config.paths.xemu.as_ref().unwrap().join("xbox_hdd.qcow2");
+    fs::create_dir_all(save.parent().unwrap())?;
+    fs::write(&save, "save")?;
+    let game = pandora_core::Game {
+        name: "Xemu".to_string(),
+        save_path: save,
+        files: None,
+    };
+
+    let first = pandora_core::backup::backup_entry(
+        &config,
+        Launcher::Xemu,
+        &game,
+        None,
+        true,
+        false,
+        Some("secret"),
+    )?;
+    let second = pandora_core::backup::backup_entry(
+        &config,
+        Launcher::Xemu,
+        &game,
+        None,
+        true,
+        false,
+        Some("secret"),
+    )?;
+
+    assert_ne!(first, second);
+    assert!(first.exists() && second.exists());
+    assert_eq!(
+        pandora_core::backup::list_backups(&config, Launcher::Xemu, "Xemu")?.len(),
+        2
+    );
     Ok(())
 }

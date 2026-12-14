@@ -28,6 +28,15 @@ pub(super) fn parent_of(path: &Path) -> &Path {
     }
 }
 
+/// Whether a file is a locked backup file, rather than a plain archive.
+#[must_use]
+pub fn is_locked(path: &Path) -> bool {
+    let mut magic = [0u8; MAGIC.len()];
+    File::open(path)
+        .and_then(|mut f| f.read_exact(&mut magic))
+        .is_ok_and(|()| &magic == MAGIC)
+}
+
 /// Lock a file with a password.
 pub fn encrypt_file(
     src: &Path,

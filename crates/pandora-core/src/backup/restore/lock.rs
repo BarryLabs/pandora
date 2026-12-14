@@ -63,20 +63,25 @@ fn try_lock(file: &fs::File) -> Result<bool> {
     use std::os::windows::io::AsRawHandle as _;
     use windows_sys::Win32::Foundation::{ERROR_LOCK_VIOLATION, GetLastError};
     use windows_sys::Win32::Storage::FileSystem::{
-        LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY, LockFile,
+        LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY, LockFileEx,
     };
+    use windows_sys::Win32::System::IO::OVERLAPPED;
 
-    // SAFETY: the handle is valid for as long as `file` is, and the advisory
-    // byte range is within the file.
+    // `LockFile` has no flags, so it would block until the other holder lets
+    // go. `LockFileEx` is the one that can fail at once instead.
+    let mut overlapped = OVERLAPPED::default();
+
+    // SAFETY: the handle is valid for as long as `file` is, the advisory
+    // byte range is within the file, and `overlapped` outlives the call.
     #[allow(unsafe_code)]
     let ok = unsafe {
-        LockFile(
+        LockFileEx(
             file.as_raw_handle(),
-            0,
+            LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
             0,
             1,
             0,
-            LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
+            &mut overlapped,
         )
     };
     if ok != 0 {

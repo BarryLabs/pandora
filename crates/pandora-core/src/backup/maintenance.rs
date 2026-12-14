@@ -1,11 +1,13 @@
 //! Looking after backups: deleting, pruning, moving them, and the trash.
 
+use super::crypto;
 use super::restore::find_backup;
 use super::{
     Config, Context, Launcher, Path, PathBuf, Result, archive, backup_dirs, bail,
     canonicalize_with_missing_leaf, find_game, fs, get_backup_dir, is_plain_name, list_backups,
     resolve_backup_path, sanitize, sidecar_path,
 };
+use std::io::Write as _;
 
 /// Delete a single backup archive and its sidecar checksum.
 ///
@@ -86,7 +88,13 @@ pub fn prune(
     Ok(removed)
 }
 
-/// Pack every backup into one archive, so it can be moved to another machine.
+/// Pack every backup into one locked file, so it can be moved to another
+/// machine or handed to any file syncing service.
+///
+/// The pack is written locked, so the names of the games and the layout of the
+/// backup folder are not readable by whatever holds the file. The archive
+/// inside is written straight into the encrypted stream, so the plaintext
+/// never sits on disk and the pack is never held in memory.
 ///
 /// The safety copies made before a restore are left out. They are only there
 /// for the machine that made them.
@@ -99,12 +107,42 @@ pub fn export(config: &Config, dst: &Path) -> Result<PathBuf> {
         fs::create_dir_all(parent)?;
     }
 
-    let file = crate::file::create_private_file(dst)?;
-    let mut zip = zip::ZipWriter::new(file);
+    let pass = crypto::get_password_confirm().context("Failed to get the pack password...")?;
+    write_pack(config, &base, dst, &pass)?;
+
+    Ok(dst.to_path_buf())
+}
+
+/// Remove an uncommitted pack file if writing it fails.
+struct ReservedPack {
+    path: PathBuf,
+    committed: bool,
+}
+
+impl Drop for ReservedPack {
+    fn drop(&mut self) {
+        if !self.committed {
+            let _ = fs::remove_file(&self.path);
+        }
+    }
+}
+
+/// Write the locked pack to `dst`.
+fn write_pack(config: &Config, base: &Path, dst: &Path, pass: &str) -> Result<()> {
+    // Never truncate a file that is already there; the user may be pointing
+    // at a pack they still need.
+    let file = crate::file::create_private_file_new(dst)?;
+    let mut reserved = ReservedPack {
+        path: dst.to_path_buf(),
+        committed: false,
+    };
+    let out = std::io::BufWriter::new(file);
+    let encryptor = crypto::StreamEncryptor::new(out, pass, &config.encryption)?;
+    let mut zip = zip::ZipWriter::new_stream(encryptor);
     let options = zip::write::SimpleFileOptions::default();
 
     if base.is_dir() {
-        for entry in walkdir::WalkDir::new(&base)
+        for entry in walkdir::WalkDir::new(base)
             .into_iter()
             .filter_map(std::result::Result::ok)
         {
@@ -113,12 +151,15 @@ pub fn export(config: &Config, dst: &Path) -> Result<PathBuf> {
                 continue;
             }
 
-            let Ok(relative) = path.strip_prefix(&base) else {
+            let Ok(relative) = path.strip_prefix(base) else {
                 continue;
             };
             let name = relative.to_string_lossy().replace('\\', "/");
 
-            if name.contains("auto_") {
+            if relative
+                .components()
+                .any(|part| part.as_os_str().to_string_lossy().starts_with("auto_"))
+            {
                 continue;
             }
 
@@ -128,9 +169,13 @@ pub fn export(config: &Config, dst: &Path) -> Result<PathBuf> {
         }
     }
 
-    zip.finish()?;
+    let encryptor = zip.finish()?.into_inner();
+    let mut out = encryptor.finish()?;
+    out.flush()?;
+    out.get_ref().sync_all()?;
+    reserved.committed = true;
 
-    Ok(dst.to_path_buf())
+    Ok(())
 }
 
 /// The largest backup pack [`import`] accepts, and the most it may expand to.
@@ -159,7 +204,30 @@ pub fn import(config: &Config, src: &Path) -> Result<usize> {
         bail!("Backup pack is larger than the {MAX_PACK_SIZE} byte limit...");
     }
 
-    let mut zip = zip::ZipArchive::new(fs::File::open(src)?)?;
+    // A pack written since 0.8.2 is one locked file; an older one is a plain
+    // zip. Unlocking needs a copy to read from, because an archive has to be
+    // seekable, so the unlocked pack goes in the temporary folder and is
+    // removed once it has been dealt with.
+    let mut unlocked = None;
+    let pack = if crypto::is_locked(src) {
+        let pass = crypto::get_password().context("Failed to get the pack password...")?;
+        let folder = tempfile::TempDir::new()
+            .context("Failed to make a temporary folder to open the pack in...")?;
+        let unpacked = folder.path().join("pack.zip");
+        crypto::decrypt_file(src, &unpacked, &pass, &config.encryption)
+            .context("Failed to open the pack...")?;
+
+        if fs::metadata(&unpacked)?.len() > MAX_PACK_SIZE {
+            bail!("Backup pack is larger than the {MAX_PACK_SIZE} byte limit...");
+        }
+
+        unlocked = Some(folder);
+        unpacked
+    } else {
+        src.to_path_buf()
+    };
+
+    let mut zip = zip::ZipArchive::new(fs::File::open(&pack)?)?;
     if zip.len() > archive::MAX_ARCHIVE_ENTRIES {
         bail!("Backup pack has too many entries...");
     }
@@ -210,6 +278,8 @@ pub fn import(config: &Config, src: &Path) -> Result<usize> {
         total = total.saturating_add(copied);
         count += 1;
     }
+
+    drop(unlocked);
 
     Ok(count)
 }

@@ -25,7 +25,7 @@ pub struct Cli {
     /// Keep the backups here.
     #[arg(long, global = true, value_name = "PATH")]
     pub backup_dir: Option<PathBuf>,
-    /// Say yes to everything, so nothing asks.
+    /// Say yes to prompts, such as restoring or picking the first game.
     #[arg(short = 'y', long, global = true)]
     pub yes: bool,
     /// Do not use colour.

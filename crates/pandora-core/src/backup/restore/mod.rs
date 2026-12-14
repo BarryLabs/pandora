@@ -4,11 +4,11 @@
 //! that keeps two restores apart is in `lock`, and finding archives is in `find`.
 
 use super::{
-    ChecksumStatus, Config, Context, Game, Launcher, Local, Path, PathBuf, Result, UNIX_EPOCH,
-    Zeroizing, backup_dirs, backup_single_file, bail, checksum_status, crypto, entry_count,
-    find_game, fs, get_backup_dir, is_backup_archive_name, is_encrypted_path, is_internal_name,
-    is_within_home, location, manifest, resolve_backup_path, stage_files, unique_archive_path,
-    unzip_file, zip_dir_with_settings,
+    ChecksumStatus, Config, Context, Game, Launcher, Local, Path, PathBuf, Result, Zeroizing,
+    backup_dirs, backup_single_file, bail, checksum_status, compare_newest_first, crypto,
+    entry_count, find_game, fs, get_backup_dir, is_backup_archive_name, is_encrypted_path,
+    is_internal_name, is_within_home, location, manifest, resolve_backup_path, stage_files,
+    unique_archive_path, unzip_file, zip_dir_with_settings,
 };
 
 mod apply;
@@ -48,7 +48,9 @@ impl RestoreReport {
             ChecksumStatus::Missing => {
                 Some("This backup has no checksum, so its contents could not be verified.")
             }
-            ChecksumStatus::Mismatch => Some("This backup failed its checksum. It may be damaged."),
+            ChecksumStatus::Mismatch | ChecksumStatus::Broken => {
+                Some("This backup failed its checksum. It may be damaged.")
+            }
         }
     }
 }

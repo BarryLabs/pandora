@@ -1,5 +1,7 @@
 //! Looking for saves, the same way the command line does.
 
+use std::collections::BTreeMap;
+
 use super::{Config, Row, Status, Summary};
 
 /// Look for saves, the same way the command line does.
@@ -29,8 +31,8 @@ pub(super) fn scan(config: &Config) -> anyhow::Result<(Summary, Vec<Row>)> {
         rows.push(Row {
             launcher: launcher_name,
             launcher_id: Some(status.launcher),
-            save_path: Some(status.game.save_path.clone()),
-            name: status.game.name,
+            name: status.game.name.clone(),
+            game: Some(status.game),
             saves: status.save_files,
             size: status.save_bytes,
             last_backup: status
@@ -45,5 +47,24 @@ pub(super) fn scan(config: &Config) -> anyhow::Result<(Summary, Vec<Row>)> {
         });
     }
 
+    // Counted once here, so neither interface has to walk the rows on every
+    // frame just to draw the launcher lists.
+    summary.by_launcher = counts(&rows);
+
     Ok((summary, rows))
+}
+
+/// How many games each launcher has, and how many are backed up.
+fn counts(rows: &[Row]) -> BTreeMap<String, (usize, usize)> {
+    let mut counts: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+
+    for row in rows {
+        let entry = counts.entry(row.launcher.clone()).or_insert((0, 0));
+        entry.0 += 1;
+        if row.status != Status::Missing {
+            entry.1 += 1;
+        }
+    }
+
+    counts
 }

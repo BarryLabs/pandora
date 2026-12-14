@@ -3,43 +3,6 @@
 
 use super::{Config, Launcher, backup, mpsc};
 
-/// The little picture that goes with each launcher.
-///
-/// The names come from the engine, so there is only one list of launchers.
-pub const LAUNCHER_EMOJI: &[(Launcher, &str)] = &[
-    (Launcher::Ares, "\u{1F98B}"),
-    (Launcher::Azahar, "\u{1F338}"),
-    (Launcher::Bottles, "\u{1F3DB}\u{FE0F}"),
-    (Launcher::Cemu, "\u{2615}"),
-    (Launcher::Citra, "\u{1F47B}"),
-    (Launcher::Citron, "\u{1F34B}"),
-    (Launcher::Dolphin, "\u{1F42C}"),
-    (Launcher::Duckstation, "\u{1F986}"),
-    (Launcher::Eden, "\u{1F331}"),
-    (Launcher::Flycast, "\u{1F300}"),
-    (Launcher::Lutris, "\u{1F377}"),
-    (Launcher::Mame, "\u{1F3DB}\u{FE0F}"),
-    (Launcher::Mednafen, "\u{1F9EA}"),
-    (Launcher::MelonDS, "\u{1F349}"),
-    (Launcher::Mesen, "\u{1F9ED}"),
-    (Launcher::Mgba, "\u{1F3B9}\u{FE0F}"),
-    (Launcher::Mupen64Plus, "\u{1F53A}"),
-    (Launcher::Nestopia, "\u{1FAB6}"),
-    (Launcher::Pcsx2, "\u{1F4C0}"),
-    (Launcher::Ppsspp, "\u{1F4F1}"),
-    (Launcher::RetroArch, "\u{1F39B}\u{FE0F}"),
-    (Launcher::Rpcs3, "\u{1F3AE}"),
-    (Launcher::SameBoy, "\u{1F7E9}"),
-    (Launcher::ScummVm, "\u{1F920}"),
-    (Launcher::Shadps4, "\u{1F3AC}"),
-    (Launcher::Steam, "\u{1F682}"),
-    (Launcher::Torzu, "\u{1F41F}"),
-    (Launcher::Vita3k, "\u{26A1}"),
-    (Launcher::Xemu, "\u{274E}"),
-    (Launcher::Xenia, "\u{1F7E9}"),
-    (Launcher::Yuzu, "\u{1F34A}"),
-];
-
 /// The result of a job.
 pub enum JobResult {
     /// The work is done, and this is what to say.
@@ -142,15 +105,18 @@ impl Dashboard {
         let mut dashboard = Self::default();
         let mut recent: Vec<RecentBackup> = Vec::new();
         let statuses = backup::status::discover(config).unwrap_or_default();
+        let mut by_launcher: std::collections::BTreeMap<Launcher, Vec<_>> =
+            std::collections::BTreeMap::new();
+        for status in &statuses {
+            by_launcher.entry(status.launcher).or_default().push(status);
+        }
 
         for (launcher, name) in launchers {
-            let games: Vec<_> = statuses
-                .iter()
-                .filter(|status| status.launcher == *launcher)
-                .collect();
+            let empty: &[&backup::status::GameStatus] = &[];
+            let games = by_launcher.get(launcher).map_or(empty, Vec::as_slice);
             let mut backed_up = 0usize;
 
-            for status in &games {
+            for status in games {
                 dashboard.games += 1;
 
                 match status.state {

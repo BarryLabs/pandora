@@ -118,6 +118,17 @@ A plaintext ZIP followed by `.sha256` sidecar is the unlocked format. The
 sidecar holds the hex SHA-256 of the archive and its file name, in the usual
 `sha256sum` layout.
 
+## A pack
+
+A pack written by `pandora export` is one locked file, in the same format as
+a locked backup. Its plaintext is an uncompressed-by-Pandora ZIP holding the
+backup folder, with the names of the games as entry names. Since the outside
+is a locked file, those names are not readable until the pack is opened with
+its password.
+
+A pack written before 0.8.3 is a plain ZIP of the backup folder, and is still
+read as one.
+
 ## What the format does not promise
 
 - It does not hide the size of a backup, or how many files it holds.

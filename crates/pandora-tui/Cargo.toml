@@ -23,10 +23,12 @@ path = "src/main.rs"
 [dependencies]
 pandora-core.workspace = true
 anyhow.workspace = true
+clap.workspace = true
 crossterm.workspace = true
 ratatui.workspace = true
 serde.workspace = true
 unicode-width.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

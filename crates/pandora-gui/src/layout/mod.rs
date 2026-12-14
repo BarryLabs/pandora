@@ -4,7 +4,6 @@ use crate::app::App;
 use crate::row::{Row, Status};
 use crate::theme::Palette;
 use egui::{Align, Color32, CornerRadius, FontId, Layout, RichText, Stroke};
-use std::collections::BTreeMap;
 
 mod dashboard;
 mod helpers;

@@ -21,7 +21,16 @@ pub fn human_bytes(size: u64) -> String {
         return format!("{value} B");
     }
 
-    let tenths = ((remainder * 10) + 512) / 1024;
+    let mut tenths = ((remainder * 10) + 512) / 1024;
+    if tenths == 10 {
+        value += 1;
+        tenths = 0;
+        if value == 1024 && unit + 1 < UNITS.len() {
+            value = 1;
+            unit += 1;
+        }
+    }
+
     if tenths == 0 {
         format!("{value} {}", UNITS[unit])
     } else {
@@ -79,5 +88,7 @@ mod tests {
         assert_eq!(human_bytes(42 * 1024 * 1024), "42 MB");
         assert_eq!(human_bytes(1500 * 1024 * 1024), "1.5 GB");
         assert_eq!(human_bytes(1023 * 1024 * 1024), "1023 MB");
+        assert_eq!(human_bytes(1024 * 1024 - 1), "1 MB");
+        assert_eq!(human_bytes(1024 * 1024 * 1024 - 1), "1 GB");
     }
 }

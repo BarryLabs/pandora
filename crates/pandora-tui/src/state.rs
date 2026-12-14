@@ -56,17 +56,6 @@ impl Action {
             Self::Verify => "4",
         }
     }
-
-    /// The icon of the action.
-    #[must_use]
-    pub const fn icon(self) -> &'static str {
-        match self {
-            Self::Backup => "💾",
-            Self::RestoreLatest => "📂",
-            Self::RestoreSpecific => "📋",
-            Self::Verify => "🔍",
-        }
-    }
 }
 
 /// The popup that is being shown.

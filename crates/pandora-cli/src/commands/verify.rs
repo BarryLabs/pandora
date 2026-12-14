@@ -29,7 +29,7 @@ pub fn run(
 
     let broken = checks
         .iter()
-        .filter(|c| c.status == ChecksumStatus::Mismatch)
+        .filter(|c| matches!(c.status, ChecksumStatus::Mismatch | ChecksumStatus::Broken))
         .count();
     let unchecked = checks
         .iter()
@@ -54,7 +54,7 @@ pub fn run(
             let mark = match c.status {
                 ChecksumStatus::Valid => "✓",
                 ChecksumStatus::Mismatch => "✗",
-                ChecksumStatus::Missing => "?",
+                ChecksumStatus::Missing | ChecksumStatus::Broken => "?",
             };
             println!(
                 "{mark} {} / {} / {}  ({})",
@@ -87,5 +87,6 @@ const fn status_name(status: ChecksumStatus) -> &'static str {
         ChecksumStatus::Valid => "valid",
         ChecksumStatus::Mismatch => "corrupted",
         ChecksumStatus::Missing => "no checksum",
+        ChecksumStatus::Broken => "bad checksum",
     }
 }

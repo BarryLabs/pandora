@@ -7,6 +7,7 @@
 use anstyle::{AnsiColor, Color, Style};
 use std::io::IsTerminal;
 use std::sync::OnceLock;
+use unicode_width::UnicodeWidthStr;
 
 static COLOUR: OnceLock<bool> = OnceLock::new();
 
@@ -67,10 +68,10 @@ pub fn bad(text: &str) -> String {
     )
 }
 
-/// Pad text to a width, counting visible characters only, so colour codes do
-/// not throw the columns out.
+/// Pad text to a width, counting display cells only, so colour codes and wide
+/// characters do not throw the columns out.
 pub fn pad(text: &str, width: usize) -> String {
-    let visible = text.chars().count();
+    let visible = text.width();
     let padding = width.saturating_sub(visible);
     format!("{text}{}", " ".repeat(padding))
 }
@@ -83,7 +84,7 @@ pub fn num(value: impl std::fmt::Display, width: usize) -> String {
 /// A table: a header row, then rows, with each column as wide as its widest
 /// cell. The last column is left as it is, so long text is not padded.
 pub fn table(headers: &[&str], rows: &[Vec<String>]) -> String {
-    let mut widths: Vec<usize> = headers.iter().map(|h| h.chars().count()).collect();
+    let mut widths: Vec<usize> = headers.iter().map(|h| h.width()).collect();
     for row in rows {
         for (i, cell) in row.iter().enumerate() {
             if let Some(width) = widths.get_mut(i) {
@@ -126,10 +127,10 @@ pub fn table(headers: &[&str], rows: &[Vec<String>]) -> String {
     out
 }
 
-/// The length of text as it is seen, without colour codes.
+/// The display width of text as it is seen, without colour codes.
 fn visible_len(text: &str) -> usize {
-    let mut len = 0;
     let mut in_escape = false;
+    let mut plain = String::new();
     for ch in text.chars() {
         if in_escape {
             if ch.is_ascii_alphabetic() {
@@ -138,10 +139,10 @@ fn visible_len(text: &str) -> usize {
         } else if ch == '\u{1b}' {
             in_escape = true;
         } else {
-            len += 1;
+            plain.push(ch);
         }
     }
-    len
+    plain.width()
 }
 
 /// Pad text that may hold colour codes, to a visible width.
@@ -161,6 +162,12 @@ mod tests {
             pad_visible("\u{1b}[1mab\u{1b}[0m", 4),
             "\u{1b}[1mab\u{1b}[0m  "
         );
+    }
+
+    #[test]
+    fn wide_characters_take_their_display_width() {
+        assert_eq!(visible_len("日本語"), 6);
+        assert_eq!(pad("日本語", 8), "日本語  ");
     }
 
     #[test]

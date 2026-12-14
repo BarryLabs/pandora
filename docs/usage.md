@@ -15,8 +15,12 @@ options of one command.
 |--------|--------------|
 | `--config <path>` | Use a different settings file |
 | `--backup-dir <path>` | Keep the backups here |
-| `-y`, `--yes` | Say yes to everything, so nothing asks |
+| `-y`, `--yes` | Say yes to prompts, such as restoring or picking the first game |
 | `--no-color` | Do not use colour |
+
+`pandora-tui` and `pandora-gui` take `--config` and `--backup-dir` too, so a
+portable settings file or a different backup folder works in every interface.
+`pandora-tui` also takes `--no-color`.
 
 ## The commands
 
@@ -45,10 +49,13 @@ pandora backup steam --all --since 7d   # only the games changed this week
 |---------|--------------|
 | `-e`, `--encrypt` | Lock the backup with a password |
 | `-k`, `--keep-plaintext` | Keep the unlocked copy too. Only for a locked backup |
-| `-o`, `--output <path>` | Write the backup somewhere else |
+| `-o`, `--output <path>` | Write the backup somewhere else; with `--all`, name a folder |
 | `-a`, `--all` | Every game, without asking |
-| `--since <days>` | Only the games whose saves changed in the last few days |
+| `--since <days>` | Only back up games whose saves changed in the last few days |
 | `--only-outdated` | Only the games that changed since their last backup |
+
+`--since` and `--only-outdated` work for one game as well as for `--all`, and
+look at the files inside a save folder rather than just the folder itself.
 
 Every backup is named after the time it was made, so `20240115_120000` is the
 one from the fifteenth of January. If two backups are made in the same second,
@@ -146,13 +153,24 @@ another time zone.
 
 ### `pandora export <file>` and `pandora import <file>`
 
-Packs every backup into one file, so it can be moved to another machine, and
-brings them back in.
+Packs every backup into one locked file, so it can be moved to another
+machine by any means: a USB stick, a sync folder, a file server.
 
 ```sh
-pandora export ~/pandora-backups.zip
-pandora import ~/pandora-backups.zip
+pandora export ~/pandora-backups.pndr
+pandora import ~/pandora-backups.pndr
 ```
+
+The pack is locked with a password, asked for and confirmed when the pack is
+written, and asked for when it is opened. Because the file itself is locked,
+the names of your games and the layout of the backup folder are not readable
+by whatever holds it, so a syncing service only ever stores ciphertext. The
+archive is written straight into the encryption, so the plaintext never sits
+on disk and the pack is never held in memory.
+
+A pack that has been cut short or altered is refused when it is opened, rather
+than imported in part. A pack written by an older Pandora was a plain zip; it
+still imports here, with no password.
 
 Files that are already there are left alone when importing.
 

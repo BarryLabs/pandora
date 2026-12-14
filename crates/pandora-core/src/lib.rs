@@ -12,6 +12,7 @@ pub mod format;
 pub mod gametdb;
 pub mod launchers;
 pub mod process;
+pub mod storage;
 pub mod theme;
 pub mod titledb;
 

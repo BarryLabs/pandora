@@ -55,10 +55,8 @@ pub fn run(
                     action,
                     removed.len()
                 );
-                if !dry_run {
-                    for id in removed {
-                        println!("  - {id}");
-                    }
+                for id in removed {
+                    println!("  - {id}");
                 }
             }
         }

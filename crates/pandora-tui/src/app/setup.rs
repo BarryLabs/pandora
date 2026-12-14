@@ -1,9 +1,7 @@
 //! Building the app: loading the config, the launchers, and where the user was.
 
-use super::{
-    App, Config, Dashboard, LAUNCHER_EMOJI, ListState, MessageType, PopupMode, Presence, Result,
-    Screen,
-};
+use super::{App, Config, Dashboard, ListState, MessageType, PopupMode, Presence, Result, Screen};
+use zeroize::Zeroizing;
 
 impl App {
     pub fn new() -> Result<Self> {
@@ -16,11 +14,10 @@ impl App {
     pub fn with_config(config: Config) -> Self {
         let mut launchers = Vec::new();
         let mut broken = Vec::new();
-        for &(launcher, emoji) in LAUNCHER_EMOJI {
+        for launcher in pandora_core::cli::all_launchers() {
             match launcher.presence(Some(&config)) {
                 Presence::Found { .. } => {
-                    let name = format!("{emoji} {}", launcher.label());
-                    launchers.push((launcher, name));
+                    launchers.push((launcher, launcher.label().to_string()));
                 }
                 Presence::Broken { .. } => broken.push(launcher.label()),
                 Presence::NeedsSetup | Presence::NotFound { .. } => {}
@@ -63,7 +60,7 @@ impl App {
             message,
             message_type,
             show_popup: false,
-            popup_input: String::new(),
+            popup_input: Zeroizing::new(String::new()),
             popup_mode: PopupMode::None,
             current_action: None,
             selected_action: 0,
@@ -71,9 +68,11 @@ impl App {
             selected_backup: 0,
             backup_state: ListState::default(),
             pending_backup: None,
+            pending_backup_all: false,
             search: String::new(),
             searching: false,
             job: None,
+            dashboard_job: None,
             trashed: None,
             dashboard: Dashboard::default(),
             dashboard_selected: 0,

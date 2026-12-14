@@ -1,12 +1,11 @@
 //! Shared backup status for user interfaces.
 
-use super::{BackupEntry, is_outdated, list_backups};
+use super::verify::save_stats;
+use super::{BackupEntry, is_outdated_at, list_backups};
 use crate::Game;
 use crate::cli::Launcher;
 use crate::config::Config;
 use anyhow::Result;
-use std::fs;
-use std::path::Path;
 
 /// How well a game's saves are protected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,11 +46,13 @@ pub fn discover(config: &Config) -> Result<Vec<GameStatus>> {
 /// Work out the backup state of one game.
 #[must_use]
 pub fn status_for(config: &Config, launcher: Launcher, game: Game) -> GameStatus {
+    // The backups are listed once, and the saves are walked once, so both the
+    // numbers and the state come from the same look at the disk.
     let backups = list_backups(config, launcher, &game.name).unwrap_or_default();
-    let (save_files, save_bytes) = save_size(&game);
+    let saves = save_stats(&game);
     let state = if backups.is_empty() {
         State::Missing
-    } else if is_outdated(config, launcher, &game).unwrap_or(true) {
+    } else if is_outdated_at(saves.newest, &backups) {
         State::Changed
     } else {
         State::Good
@@ -61,47 +62,8 @@ pub fn status_for(config: &Config, launcher: Launcher, game: Game) -> GameStatus
         launcher,
         game,
         state,
-        save_files,
-        save_bytes,
+        save_files: saves.files,
+        save_bytes: saves.bytes,
         last_backup: backups.into_iter().next(),
-    }
-}
-
-/// Count the save files and their total size.
-fn save_size(game: &Game) -> (usize, u64) {
-    let mut files = 0;
-    let mut bytes = 0;
-    if let Some(names) = &game.files {
-        for name in names {
-            if let Ok(metadata) = fs::metadata(game.save_path.join(name))
-                && metadata.is_file()
-            {
-                files += 1;
-                bytes += metadata.len();
-            }
-        }
-    } else if game.save_path.is_file() {
-        files = 1;
-        bytes = game.save_path.metadata().map_or(0, |m| m.len());
-    } else {
-        count_tree(&game.save_path, &mut files, &mut bytes);
-    }
-    (files, bytes)
-}
-
-fn count_tree(path: &Path, files: &mut usize, bytes: &mut u64) {
-    let Ok(entries) = fs::read_dir(path) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let Ok(metadata) = entry.metadata() else {
-            continue;
-        };
-        if metadata.is_file() {
-            *files += 1;
-            *bytes += metadata.len();
-        } else if metadata.is_dir() {
-            count_tree(&entry.path(), files, bytes);
-        }
     }
 }

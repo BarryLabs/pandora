@@ -1,6 +1,7 @@
 //! Moving around: screens, launchers, games, actions, and search.
 
 use super::{App, KeyCode, Launcher, ListState, MessageType, PopupMode, Result, Screen, backup};
+use zeroize::Zeroizing;
 
 impl App {
     /// Switch to the next theme and save it to the config file.
@@ -98,9 +99,12 @@ impl App {
 
     pub(crate) fn close_popup(&mut self) {
         self.show_popup = false;
-        self.popup_input.clear();
+        // Drop the old buffer so zeroize wipes the password from memory.
+        self.popup_input = Zeroizing::new(String::new());
         self.popup_mode = PopupMode::None;
         self.current_action = None;
+        self.pending_backup = None;
+        self.pending_backup_all = false;
     }
 
     pub(crate) fn go_back(&mut self) {
@@ -168,26 +172,37 @@ impl App {
 
     /// Handle typing on the games screen.
     ///
-    /// Returns whether the key was used to look for a game, so it does not
-    /// also act as a shortcut.
+    /// Search starts with `/` so global shortcuts such as `q` and `t` keep
+    /// working on the games screen until the user is actually typing a query.
+    /// Returns whether the key was used by the search field.
     pub(crate) fn handle_search(&mut self, key: KeyCode) -> bool {
         if self.screen != Screen::Games {
             return false;
         }
 
         match key {
-            KeyCode::Char(c) if !c.is_control() => {
-                self.search.push(c);
+            KeyCode::Char('/') if !self.searching => {
+                self.search.clear();
                 self.searching = true;
                 self.selected_game = 0;
                 self.filter_games();
                 true
             }
-            KeyCode::Backspace => {
+            KeyCode::Char(c) if self.searching && !c.is_control() => {
+                self.search.push(c);
+                self.selected_game = 0;
+                self.filter_games();
+                true
+            }
+            KeyCode::Backspace if self.searching => {
                 self.search.pop();
                 self.selected_game = 0;
                 self.filter_games();
                 true
+            }
+            KeyCode::Enter if self.searching => {
+                self.searching = false;
+                false
             }
             _ => false,
         }

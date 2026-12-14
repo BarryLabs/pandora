@@ -6,6 +6,7 @@ use pandora_core::backup;
 use pandora_core::cli::Launcher;
 use pandora_core::config::Config;
 use std::fmt::Write as _;
+use zeroize::Zeroizing;
 
 impl App {
     pub fn handle_popup_input(&mut self, key: KeyCode) -> Result<bool> {
@@ -15,7 +16,7 @@ impl App {
                 match key {
                     KeyCode::Enter => {
                         self.close_popup();
-                        self.execute_action(action);
+                        self.execute_action(action, None);
                         Ok(true)
                     }
                     KeyCode::Esc => {
@@ -27,13 +28,13 @@ impl App {
             }
             PopupMode::ConfirmEncrypt => match key {
                 KeyCode::Char('y') => {
-                    self.popup_input.clear();
+                    self.popup_input = Zeroizing::new(String::new());
                     self.popup_mode = PopupMode::Encrypt;
                     Ok(true)
                 }
                 KeyCode::Enter | KeyCode::Char('n') => {
                     self.close_popup();
-                    self.execute_action(Action::Backup);
+                    self.execute_action(Action::Backup, None);
                     Ok(true)
                 }
                 KeyCode::Esc => {
@@ -70,10 +71,11 @@ impl App {
                         let entry = self.available_backups[self.selected_backup].clone();
                         self.pending_backup = Some((entry.id, entry.encrypted));
                         if entry.encrypted {
-                            self.popup_input.clear();
+                            self.popup_input = Zeroizing::new(String::new());
                             self.popup_mode = PopupMode::Decrypt;
+                            self.current_action = Some(Action::RestoreSpecific);
                         } else {
-                            self.execute_action(Action::RestoreSpecific);
+                            self.execute_action(Action::RestoreSpecific, None);
                         }
                     }
                     KeyCode::Char('d') => {
@@ -85,29 +87,38 @@ impl App {
                 }
                 Ok(true)
             }
-            PopupMode::Encrypt | PopupMode::Decrypt => match key {
-                KeyCode::Esc => {
-                    self.close_popup();
-                    self.pending_backup = None;
-                    Ok(true)
-                }
-                KeyCode::Enter => {
-                    if let Some(action) = self.current_action {
-                        self.execute_action(action);
-                    }
-                    Ok(true)
-                }
-                KeyCode::Char(c) => {
-                    self.popup_input.push(c);
-                    Ok(true)
-                }
-                KeyCode::Backspace => {
-                    self.popup_input.pop();
-                    Ok(true)
-                }
-                _ => Ok(true),
-            },
+            PopupMode::Encrypt | PopupMode::Decrypt => {
+                self.handle_password_popup(key);
+                Ok(true)
+            }
             PopupMode::None => Ok(true),
+        }
+    }
+
+    /// Type into the password prompt, then wipe it as soon as it is submitted.
+    fn handle_password_popup(&mut self, key: KeyCode) {
+        match key {
+            KeyCode::Esc => {
+                self.close_popup();
+            }
+            KeyCode::Enter => {
+                let password = Zeroizing::new(std::mem::take(&mut *self.popup_input));
+                let batch = self.pending_backup_all;
+                let action = self.current_action;
+                self.close_popup();
+                if batch {
+                    self.run_backup_all(Some(password));
+                } else if let Some(action) = action {
+                    self.execute_action(action, Some(password));
+                }
+            }
+            KeyCode::Char(c) if !c.is_control() => {
+                self.popup_input.push(c);
+            }
+            KeyCode::Backspace => {
+                self.popup_input.pop();
+            }
+            _ => {}
         }
     }
 
@@ -151,24 +162,42 @@ impl App {
     /// `pandora backup <launcher> --all`.
     ///
     /// Runs in the background and reports how many games were backed up, which
-    /// ones failed and why. Nothing is locked here: a locked backup would need
-    /// the password prompt on this thread, so it goes through the single-game
-    /// action instead.
+    /// ones failed and why. When default encryption is enabled, the password is
+    /// asked for here before any work starts.
     pub(crate) fn backup_all_for_launcher(&mut self) {
-        let Some(launcher) = self.selected_launcher() else {
+        if self.selected_launcher().is_none() {
             return;
-        };
+        }
         if self.job.is_some() {
             self.show_result("Something else is already running.".to_string(), true);
             return;
         }
 
+        if self.config.backup.default_encrypt {
+            self.pending_backup_all = true;
+            self.popup_input = Zeroizing::new(String::new());
+            self.show_popup = true;
+            self.popup_mode = PopupMode::Encrypt;
+            return;
+        }
+
+        self.run_backup_all(None);
+    }
+
+    fn run_backup_all(&mut self, password: Option<Zeroizing<String>>) {
+        let Some(launcher) = self.selected_launcher() else {
+            return;
+        };
         let config = self.config.clone();
         let label = format!("Backing up every {launcher} game...");
         let (tx, rx) = std::sync::mpsc::channel();
 
         std::thread::spawn(move || {
-            let _ = tx.send(backup_all(&config, launcher));
+            let _ = tx.send(backup_all(
+                &config,
+                launcher,
+                password.as_deref().map(String::as_str),
+            ));
         });
 
         self.job = Some(Job {
@@ -186,7 +215,7 @@ impl App {
         match action {
             Action::Backup => {
                 self.current_action = Some(Action::Backup);
-                self.popup_input.clear();
+                self.popup_input = Zeroizing::new(String::new());
                 self.show_popup = true;
                 if self.config.backup.default_encrypt {
                     self.popup_mode = PopupMode::Encrypt;
@@ -201,12 +230,12 @@ impl App {
                 } else {
                     let entry = self.available_backups[0].clone();
                     if entry.encrypted {
-                        self.popup_input.clear();
+                        self.popup_input = Zeroizing::new(String::new());
                         self.show_popup = true;
                         self.popup_mode = PopupMode::Decrypt;
                         self.current_action = Some(Action::RestoreLatest);
                     } else if self.config.ui.assume {
-                        self.execute_action(Action::RestoreLatest);
+                        self.execute_action(Action::RestoreLatest, None);
                     } else {
                         self.show_popup = true;
                         self.popup_mode = PopupMode::Confirm {
@@ -233,7 +262,7 @@ impl App {
         Ok(())
     }
 
-    fn execute_action(&mut self, action: Action) {
+    fn execute_action(&mut self, action: Action, password: Option<Zeroizing<String>>) {
         let Some(game) = self.selected_game().cloned() else {
             self.show_result("No game selected...".to_string(), true);
             return;
@@ -247,9 +276,9 @@ impl App {
         let game_name = game.name.clone();
 
         match action {
-            Action::Backup => self.run_backup(launcher, &game),
-            Action::RestoreLatest => self.run_restore(launcher, &game_name, None),
-            Action::RestoreSpecific => self.run_restore(launcher, &game_name, Some(())),
+            Action::Backup => self.run_backup(launcher, &game, password),
+            Action::RestoreLatest => self.run_restore(launcher, &game_name, None, password),
+            Action::RestoreSpecific => self.run_restore(launcher, &game_name, Some(()), password),
             Action::Verify => self.verify_backups(),
         }
     }
@@ -258,16 +287,17 @@ impl App {
     ///
     /// The work happens in the background, so the interface stays alive and
     /// shows what it is doing.
-    fn run_backup(&mut self, launcher: Launcher, game: &pandora_core::Game) {
-        let (encrypt, password) = if self.popup_mode == PopupMode::Encrypt {
-            if self.popup_input.is_empty() {
-                self.show_result("Password cannot be empty...".to_string(), true);
-                return;
-            }
-            (true, Some(self.popup_input.clone()))
-        } else {
-            (false, None)
-        };
+    fn run_backup(
+        &mut self,
+        launcher: Launcher,
+        game: &pandora_core::Game,
+        password: Option<Zeroizing<String>>,
+    ) {
+        let encrypt = password.is_some();
+        if encrypt && password.as_ref().is_none_or(|p| p.is_empty()) {
+            self.show_result("Password cannot be empty...".to_string(), true);
+            return;
+        }
 
         let keep_plaintext = encrypt && self.config.backup.keep_plaintext;
 
@@ -284,7 +314,7 @@ impl App {
                 None,
                 encrypt,
                 keep_plaintext,
-                password.as_deref(),
+                password.as_deref().map(String::as_str),
             );
 
             let message = match result {
@@ -312,7 +342,13 @@ impl App {
     ///
     /// `pending` is `Some` when a backup was picked from the list, and `None`
     /// restores the most recent one.
-    fn run_restore(&mut self, launcher: Launcher, game_name: &str, pending: Option<()>) {
+    fn run_restore(
+        &mut self,
+        launcher: Launcher,
+        game_name: &str,
+        pending: Option<()>,
+        password: Option<Zeroizing<String>>,
+    ) {
         let (backup_id, needs_decrypt) = match pending {
             Some(()) => {
                 let Some(entry) = self.pending_backup.take() else {
@@ -328,18 +364,13 @@ impl App {
                 .unwrap_or_default(),
         };
 
-        let password = if needs_decrypt {
-            if self.popup_input.is_empty() {
-                self.show_result(
-                    "Password required for encrypted backup...".to_string(),
-                    true,
-                );
-                return;
-            }
-            Some(self.popup_input.clone())
-        } else {
-            None
-        };
+        if needs_decrypt && password.as_ref().is_none_or(|p| p.is_empty()) {
+            self.show_result(
+                "Password required for encrypted backup...".to_string(),
+                true,
+            );
+            return;
+        }
 
         let config = self.config.clone();
         let game_name = game_name.to_string();
@@ -353,7 +384,7 @@ impl App {
                 &game_name,
                 Some(&backup_id),
                 needs_decrypt,
-                password.as_deref(),
+                password.as_deref().map(String::as_str),
             );
 
             let message = match result {
@@ -402,7 +433,11 @@ impl App {
                     let broken = checks
                         .iter()
                         .filter(|c| {
-                            c.status == pandora_core::backup::integrity::ChecksumStatus::Mismatch
+                            matches!(
+                                c.status,
+                                pandora_core::backup::integrity::ChecksumStatus::Mismatch
+                                    | pandora_core::backup::integrity::ChecksumStatus::Broken
+                            )
                         })
                         .count();
                     let unchecked = checks
@@ -472,7 +507,7 @@ impl App {
 ///
 /// A game that fails does not stop the rest; every failure is reported with
 /// the reason it failed.
-pub(crate) fn backup_all(config: &Config, launcher: Launcher) -> JobResult {
+pub(crate) fn backup_all(config: &Config, launcher: Launcher, password: Option<&str>) -> JobResult {
     let games = match launcher.find_games(Some(config)) {
         Ok(games) => games,
         Err(e) => return JobResult::Failed(format!("✗ Could not look for games:\n{e:#}")),
@@ -481,10 +516,20 @@ pub(crate) fn backup_all(config: &Config, launcher: Launcher) -> JobResult {
         return JobResult::Failed(format!("No games found for {launcher}."));
     }
 
+    let encrypt = password.is_some();
+    let keep_plaintext = encrypt && config.backup.keep_plaintext;
     let mut done = 0usize;
     let mut failed: Vec<(String, String)> = Vec::new();
     for game in &games {
-        match backup::backup_entry(config, launcher, game, None, false, false, None) {
+        match backup::backup_entry(
+            config,
+            launcher,
+            game,
+            None,
+            encrypt,
+            keep_plaintext,
+            password,
+        ) {
             Ok(_) => done += 1,
             Err(e) => failed.push((game.name.clone(), format!("{e:#}"))),
         }

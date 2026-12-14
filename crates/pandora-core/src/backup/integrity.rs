@@ -1,6 +1,6 @@
 //! SHA-256 checksums and `.sha256` sidecar files for backup archives.
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{Read, Write};
@@ -54,32 +54,42 @@ pub enum ChecksumStatus {
     Mismatch,
     /// There is no checksum, so the archive could not be checked.
     Missing,
+    /// The checksum file is unreadable or malformed, so the backup is broken.
+    Broken,
 }
 
 /// Check an archive against its `.sha256` file.
 pub fn checksum_status(archive: &Path) -> Result<ChecksumStatus> {
     let sidecar = sidecar_path(archive);
 
-    if !sidecar.exists() {
-        return Ok(ChecksumStatus::Missing);
-    }
+    let content = match fs::read_to_string(&sidecar) {
+        Ok(content) => content,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(ChecksumStatus::Missing),
+        Err(_) => return Ok(ChecksumStatus::Broken),
+    };
 
-    let content = fs::read_to_string(&sidecar)?;
     let expected = content
         .split_whitespace()
         .next()
-        .context("Invalid checksum file format...")?;
+        .filter(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()));
+    let Some(expected) = expected else {
+        return Ok(ChecksumStatus::Broken);
+    };
 
     let actual = sha256_file(archive)?;
-    Ok(if expected == actual {
+    Ok(if expected.eq_ignore_ascii_case(&actual) {
         ChecksumStatus::Valid
     } else {
         ChecksumStatus::Mismatch
     })
 }
 
-/// Check an archive's checksum. A missing checksum counts as passing; use
-/// [`checksum_status`] to tell "checked" from "could not be checked".
+/// Check an archive's checksum. A missing checksum counts as passing; a broken
+/// checksum file does not. Use [`checksum_status`] to tell "checked" from
+/// "could not be checked".
 pub fn verify_checksum(archive: &Path) -> Result<bool> {
-    Ok(checksum_status(archive)? != ChecksumStatus::Mismatch)
+    Ok(matches!(
+        checksum_status(archive)?,
+        ChecksumStatus::Valid | ChecksumStatus::Missing
+    ))
 }

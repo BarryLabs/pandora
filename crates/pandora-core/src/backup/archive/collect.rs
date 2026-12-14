@@ -47,7 +47,13 @@ pub(super) fn collect(src: &Path, settings: &BackupSettings) -> Result<(Vec<Stri
         });
 
     for entry in walker {
-        let entry = entry?;
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                eprintln!("Warning: could not read a save path ({error}), so it was skipped.");
+                continue;
+            }
+        };
         let path = entry.path();
 
         let relative = path.strip_prefix(&canonical_root)?;

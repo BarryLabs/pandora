@@ -8,7 +8,7 @@ fn row(name: &str) -> Row {
     Row {
         launcher: "retroarch".into(),
         launcher_id: None,
-        save_path: None,
+        game: None,
         encrypted: false,
         name: name.into(),
         saves: 1,

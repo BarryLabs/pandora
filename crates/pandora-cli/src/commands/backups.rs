@@ -4,7 +4,6 @@ use crate::args::OutputFormat;
 use anyhow::Result;
 use pandora_core::Game;
 use pandora_core::cli::Launcher;
-use pandora_core::cli::all_launchers;
 use pandora_core::config::Config;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -51,7 +50,7 @@ pub fn run(
                 files: None,
             }),
         ],
-        None => launcher.find_games(Some(config))?,
+        None => games_for_launcher(config, launcher)?,
     };
 
     if games.is_empty() && !quiet && format == OutputFormat::Text {
@@ -121,27 +120,38 @@ pub fn run(
     Ok(())
 }
 
+/// All installed games of a launcher, plus games whose backups are still here
+/// even though the game is no longer installed.
+fn games_for_launcher(config: &Config, launcher: Launcher) -> Result<Vec<Game>> {
+    let mut games = launcher.find_games(Some(config)).unwrap_or_default();
+    for (other_launcher, name) in pandora_core::backup::games_with_backups(config)? {
+        if other_launcher == launcher && !games.iter().any(|g| g.name == name) {
+            games.push(Game {
+                name,
+                save_path: PathBuf::new(),
+                files: None,
+            });
+        }
+    }
+    games.sort_by_key(|g| g.name.to_lowercase());
+    Ok(games)
+}
+
 /// Every launcher that has backups, and how many games and backups each has.
 fn overview(format: OutputFormat, quiet: bool, config: &Config) -> Result<()> {
     let mut lines = Vec::new();
+    let mut by_launcher: std::collections::BTreeMap<Launcher, (usize, usize)> =
+        std::collections::BTreeMap::new();
 
-    for launcher in all_launchers() {
-        let Ok(games) = launcher.find_games(Some(config)) else {
-            continue;
-        };
-        let mut backup_count = 0usize;
-        let mut games_with_backups = 0usize;
-        for g in &games {
-            let count = pandora_core::backup::list_backups(config, launcher, &g.name)
-                .map_or(0, |b| b.len());
-            backup_count += count;
-            if count > 0 {
-                games_with_backups += 1;
-            }
-        }
-        if backup_count > 0 {
-            lines.push((launcher.to_string(), games_with_backups, backup_count));
-        }
+    for (launcher, game) in pandora_core::backup::games_with_backups(config)? {
+        let count =
+            pandora_core::backup::list_backups(config, launcher, &game).map_or(0, |b| b.len());
+        let entry = by_launcher.entry(launcher).or_default();
+        entry.0 += 1;
+        entry.1 += count;
+    }
+    for (launcher, (games, backups)) in by_launcher {
+        lines.push((launcher.to_string(), games, backups));
     }
 
     match format {
@@ -190,4 +200,44 @@ fn overview(format: OutputFormat, quiet: bool, config: &Config) -> Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::games_for_launcher;
+    use pandora_core::backup::{backup_entry, games_with_backups};
+    use pandora_core::cli::Launcher;
+    use pandora_core::config::{Config, EmulatorPaths};
+
+    #[test]
+    fn backups_of_uninstalled_games_are_listed() -> anyhow::Result<()> {
+        if std::env::var_os("XEMU_PATH").is_some() {
+            return Ok(());
+        }
+        let dir = tempfile::tempdir()?;
+        let config = Config {
+            paths: EmulatorPaths {
+                xemu: Some(dir.path().join("xemu")),
+                backup_dir: Some(dir.path().join("backups")),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let xemu = config.paths.xemu.as_ref().unwrap();
+        std::fs::create_dir_all(xemu)?;
+        std::fs::write(xemu.join("xbox_hdd.qcow2"), "save")?;
+
+        let game = pandora_core::Game {
+            name: "Old Game".to_string(),
+            save_path: xemu.join("xbox_hdd.qcow2"),
+            files: None,
+        };
+        backup_entry(&config, Launcher::Xemu, &game, None, false, false, None)?;
+
+        assert!(games_with_backups(&config)?.contains(&(Launcher::Xemu, "Old Game".to_string())));
+        let games = games_for_launcher(&config, Launcher::Xemu)?;
+        let names: Vec<&str> = games.iter().map(|g| g.name.as_str()).collect();
+        assert!(names.contains(&"Old Game"), "got: {names:?}");
+        Ok(())
+    }
 }

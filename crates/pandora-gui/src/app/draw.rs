@@ -1,38 +1,64 @@
 //! Drawing the interface.
 
-use super::{App, Duration, Instant, PendingAction, RichText, Stroke, Visuals};
+use super::{App, Instant, PendingAction, RichText, Status, Stroke, Visuals};
+use crate::design;
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let now = Instant::now();
 
-        self.animations.step(now);
-        let pulse = self.pulse.value();
+        // The window only asks for another frame while something is actually
+        // moving: a background job, the breathing glow, or an easing animation.
+        // Once everything settles it goes back to sleep, so an idle Pandora
+        // costs nothing.
+        let busy = self.is_busy();
+        let mut animating = self.animations.step(now);
+
+        let backed = self
+            .rows
+            .iter()
+            .filter(|row| row.status != Status::Missing)
+            .count();
+        #[allow(clippy::cast_precision_loss)]
+        let target = if self.rows.is_empty() {
+            0.0
+        } else {
+            backed as f32 / self.rows.len() as f32
+        };
+        self.coverage.set_target(target, now);
+        animating |= self.coverage.step(now);
 
         // The pulse only breathes while there is work going on. An animation
         // that never ends would keep the window awake for nothing.
-        if self.is_busy() {
+        if busy {
             if !self.pulse.is_moving() {
-                let target = if self.pulse.value() >= 1.0 { 0.0 } else { 1.0 };
-                self.pulse.set_target(target, now);
+                let next = if self.pulse.value() >= 1.0 { 0.0 } else { 1.0 };
+                self.pulse.set_target(next, now);
             }
-            self.pulse.step(now);
+        } else if self.pulse.value() > 0.0 && !self.pulse.is_moving() {
+            self.pulse.set_target(0.0, now);
+        }
+        animating |= self.pulse.step(now);
+
+        if busy || animating {
             ui.ctx().request_repaint();
-        } else {
-            ui.ctx().request_repaint_after(Duration::from_millis(500));
         }
 
         self.check_job();
 
-        ui.ctx().set_visuals(self.visuals());
+        if self.applied_palette != Some(self.palette) {
+            ui.ctx().set_visuals(self.visuals());
+            self.applied_palette = Some(self.palette);
+        }
 
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
                     .fill(self.palette.background)
-                    .inner_margin(14.0),
+                    .inner_margin(design::SPACE_MD + 2.0),
             )
             .show(ui, |ui| {
+                let pulse = self.pulse.value();
                 self.draw_box(ui, pulse);
             });
 
@@ -60,6 +86,7 @@ impl App {
 
         let title = match action {
             PendingAction::Backup => "Unlock backup",
+            PendingAction::BackupAll => "Unlock backups",
             PendingAction::Restore => "Unlock backup to restore",
         };
 
@@ -84,7 +111,7 @@ impl App {
                     submit = true;
                 }
 
-                ui.add_space(8.0);
+                ui.add_space(design::SPACE_SM);
                 ui.horizontal(|ui| {
                     if ui.button("Cancel").clicked() {
                         cancel = true;
@@ -122,6 +149,9 @@ impl App {
         visuals.widgets.inactive.weak_bg_fill = palette.surface;
         visuals.widgets.hovered.weak_bg_fill = palette.raised;
         visuals.widgets.active.weak_bg_fill = palette.raised;
+        visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(design::RADIUS_SM);
+        visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(design::RADIUS_SM);
+        visuals.widgets.active.corner_radius = egui::CornerRadius::same(design::RADIUS_SM);
 
         visuals
     }
@@ -157,25 +187,28 @@ impl App {
     pub fn draw_box(&mut self, ui: &mut egui::Ui, pulse: f32) {
         let palette = self.palette;
 
-        let area = ui.available_rect_before_wrap().shrink(2.0);
+        let area = ui.available_rect_before_wrap().shrink(design::UNIT);
 
-        ui.painter()
-            .rect_filled(area, egui::CornerRadius::same(14), palette.surface);
+        ui.painter().rect_filled(
+            area,
+            egui::CornerRadius::same(design::RADIUS_LG),
+            palette.surface,
+        );
 
         ui.painter().rect_stroke(
             area,
-            egui::CornerRadius::same(14),
+            egui::CornerRadius::same(design::RADIUS_LG),
             palette.box_stroke(),
             egui::StrokeKind::Inside,
         );
 
-        let inner = area.shrink(18.0);
+        let inner = area.shrink(design::SPACE_XL);
 
         ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new("Pandora")
-                        .size(26.0)
+                        .size(design::TYPE_DISPLAY)
                         .color(palette.highlight.lerp_to_gamma(palette.glow, pulse))
                         .strong(),
                 );
@@ -185,9 +218,9 @@ impl App {
                         ui.label(
                             RichText::new(message.clone())
                                 .color(palette.accent_alt)
-                                .size(12.0),
+                                .size(design::TYPE_BODY),
                         );
-                        ui.add_space(12.0);
+                        ui.add_space(design::SPACE_MD);
                     }
                     let colour = if self.settings.open {
                         palette.text
@@ -195,7 +228,11 @@ impl App {
                         palette.muted
                     };
 
-                    let response = ui.button(RichText::new("Settings").color(colour).size(12.0));
+                    let response = ui.button(
+                        RichText::new("Settings")
+                            .color(colour)
+                            .size(design::TYPE_BODY),
+                    );
 
                     if response.clicked() {
                         self.toggle_settings();
@@ -203,11 +240,11 @@ impl App {
                 });
             });
 
-            ui.add_space(12.0);
+            ui.add_space(design::SPACE_MD);
 
             self.draw_bar(ui);
             self.draw_shapes(ui);
-            ui.add_space(10.0);
+            ui.add_space(design::SPACE_SM + 2.0);
 
             let rest = ui.available_rect_before_wrap();
             self.draw_shape(ui, rest);

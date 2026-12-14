@@ -24,9 +24,9 @@ path = "src/main.rs"
 [dependencies]
 pandora-core.workspace = true
 anyhow.workspace = true
+clap.workspace = true
 eframe = "0.37.0"
 egui = "0.37.0"
-# Wipes the password from memory once it has been used.
 zeroize.workspace = true
 
 [dev-dependencies]

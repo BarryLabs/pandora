@@ -3178,7 +3178,7 @@ dependencies = [
 
 [[package]]
 name = "pandora-cli"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anstyle",
  "anyhow",
@@ -3189,12 +3189,13 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml",
+ "unicode-width",
  "zeroize",
 ]
 
 [[package]]
 name = "pandora-core"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anyhow",
  "argon2",
@@ -3220,9 +3221,10 @@ dependencies = [
 
 [[package]]
 name = "pandora-gui"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anyhow",
+ "clap",
  "eframe",
  "egui",
  "pandora-core",
@@ -3232,15 +3234,17 @@ dependencies = [
 
 [[package]]
 name = "pandora-tui"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anyhow",
+ "clap",
  "crossterm",
  "pandora-core",
  "ratatui",
  "serde",
  "tempfile",
  "unicode-width",
+ "zeroize",
 ]
 
 [[package]]

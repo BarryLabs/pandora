@@ -31,7 +31,7 @@ impl App {
     }
 
     /// Open the password prompt, with an empty password.
-    fn ask_for_password(&mut self, action: PendingAction) {
+    pub(super) fn ask_for_password(&mut self, action: PendingAction) {
         self.action = Some(action);
         self.password = Zeroizing::new(String::new());
         self.focus_password = true;
@@ -59,6 +59,15 @@ impl App {
 
         match action {
             PendingAction::Backup => self.run_backup(Some(password)),
+            PendingAction::BackupAll => {
+                let targets = self
+                    .rows
+                    .iter()
+                    .filter(|row| row.status != super::Status::Good)
+                    .filter_map(|row| row.launcher_id.zip(row.game.clone()))
+                    .collect();
+                self.run_backup_all(targets, Some(password));
+            }
             PendingAction::Restore => self.run_restore(Some(password)),
         }
     }
@@ -74,22 +83,43 @@ impl App {
             return;
         };
         let config = self.config.clone();
-        let game = row.name;
+        let name = row.name;
+        let found = row.game;
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             let encrypt = config.backup.default_encrypt;
             let keep_plaintext = config.backup.keep_plaintext;
-            let result = pandora_core::backup::backup(
-                &config,
-                launcher,
-                &game,
-                None,
-                encrypt,
-                keep_plaintext,
-                password.as_deref().map(String::as_str),
+            let pass = password.as_deref().map(String::as_str);
+
+            // A game the scan found is backed up as it was found. Only a game
+            // with no save path of its own has to be looked for again.
+            let result = found.as_ref().map_or_else(
+                || {
+                    pandora_core::backup::backup(
+                        &config,
+                        launcher,
+                        &name,
+                        None,
+                        encrypt,
+                        keep_plaintext,
+                        pass,
+                    )
+                },
+                |game| {
+                    pandora_core::backup::backup_entry(
+                        &config,
+                        launcher,
+                        game,
+                        None,
+                        encrypt,
+                        keep_plaintext,
+                        pass,
+                    )
+                },
             );
+
             let _ = tx.send(match result {
-                Ok(_) => JobResult::Action(format!("Backed up {game}.")),
+                Ok(_) => JobResult::Action(format!("Backed up {name}.")),
                 Err(error) => JobResult::Failed(format!("Backup failed: {error}")),
             });
         });

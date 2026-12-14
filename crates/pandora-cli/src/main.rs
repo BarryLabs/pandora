@@ -5,7 +5,7 @@ mod args;
 mod commands;
 
 use crate::args::{Cli, Commands, ConfigAction, TitlesAction};
-use anyhow::{Context, Result};
+use anyhow::Result;
 use clap::Parser;
 use pandora_core::config::Config;
 use std::path::Path;
@@ -52,36 +52,13 @@ fn is_kind<E: std::error::Error + 'static>(error: &anyhow::Error) -> bool {
         .any(<dyn std::error::Error + 'static>::is::<E>)
 }
 
-/// Load the settings file.
-///
-/// A missing file means defaults, but a broken one is an error, so settings
-/// are never silently ignored.
+/// Load the settings file with command-line overrides.
 fn load_config(
     config_path: Option<&Path>,
     backup_dir: Option<&Path>,
     no_color: bool,
 ) -> Result<Config> {
-    let mut config = match config_path {
-        Some(path) => Config::from_file(path).with_context(|| {
-            format!(
-                "Could not load the settings file {}. Fix it, or remove it to use the defaults...",
-                path.display()
-            )
-        })?,
-        None => Config::load().context(
-            "Could not load configuration. Fix or remove the config file, \
-         or run `pandora config` to see its location.",
-        )?,
-    };
-
-    if let Some(dir) = backup_dir {
-        config.paths.backup_dir = Some(dir.to_path_buf());
-    }
-    if no_color {
-        config.ui.no_color = true;
-    }
-
-    Ok(config)
+    Config::load_with_overrides(config_path, backup_dir, no_color)
 }
 
 fn run() -> Result<()> {
@@ -127,6 +104,7 @@ fn run() -> Result<()> {
                 all,
                 since,
                 only_outdated,
+                yes,
             },
             &settings()?,
         ),
@@ -209,6 +187,6 @@ fn run_config(config_path: Option<&Path>, show: bool, action: Option<ConfigActio
         Some(ConfigAction::Set { key, value }) => commands::config::set(&path, &key, &value),
         Some(ConfigAction::Get { key }) => commands::config::get(&path, &key),
         Some(ConfigAction::Unset { key }) => commands::config::unset(&path, &key),
-        None => commands::config::run(show),
+        None => commands::config::run(&path, show),
     }
 }

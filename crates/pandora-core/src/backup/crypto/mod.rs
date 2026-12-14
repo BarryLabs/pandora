@@ -34,7 +34,7 @@ mod password;
 mod stream;
 mod v3;
 
-pub use file::{decrypt_file, encrypt_file};
+pub use file::{decrypt_file, encrypt_file, is_locked};
 pub use password::{
     PASSWORD_FILE_VAR, get_password, get_password_confirm, password_from_env_file, read_password,
 };

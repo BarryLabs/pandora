@@ -27,6 +27,7 @@ use ratatui::{Terminal, backend::CrosstermBackend};
 use std::io;
 use std::sync::mpsc;
 use std::time::Duration;
+use zeroize::Zeroizing;
 
 use super::state::{Action, MessageType, PopupMode, Screen};
 
@@ -45,7 +46,8 @@ pub struct App {
     pub(crate) message: Option<String>,
     pub(crate) message_type: MessageType,
     pub(crate) show_popup: bool,
-    pub(crate) popup_input: String,
+    /// The password being typed, wiped as soon as the popup closes.
+    pub(crate) popup_input: Zeroizing<String>,
     pub(crate) popup_mode: PopupMode,
     pub(crate) current_action: Option<Action>,
     pub(crate) selected_action: usize,
@@ -53,12 +55,16 @@ pub struct App {
     pub(crate) selected_backup: usize,
     pub(crate) backup_state: ListState,
     pub(crate) pending_backup: Option<(String, bool)>,
+    /// Whether the password prompt is for backing up a whole launcher.
+    pub(crate) pending_backup_all: bool,
     /// What the user is typing to find a game.
     pub(crate) search: String,
     /// Whether the user is typing.
     pub(crate) searching: bool,
     /// The work that is going on.
     pub(crate) job: Option<Job>,
+    /// A dashboard refresh, kept separate so it never interrupts a job.
+    pub(crate) dashboard_job: Option<Job>,
     /// The backup that was deleted and can be put back.
     pub(crate) trashed: Option<Trashed>,
     /// The numbers on the dashboard.

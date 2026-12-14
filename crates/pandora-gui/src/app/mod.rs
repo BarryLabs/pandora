@@ -72,8 +72,10 @@ pub struct App {
     pub settings: Settings,
     /// The pulse that shows the app is alive.
     pulse: Anim,
-    /// Whether the first frame has been drawn.
-    /// Whether the window is filled with made-up games.
+    /// The eased width of the coverage bar.
+    pub(crate) coverage: Anim,
+    /// The palette whose visuals have been handed to egui.
+    applied_palette: Option<Palette>,
     /// A password-gated operation waiting for the user.
     pub action: Option<PendingAction>,
     /// The password typed for the pending operation. Wiped once it is used.
@@ -117,6 +119,10 @@ impl App {
             pulse: Anim::new(0.0)
                 .with_duration(Duration::from_millis(1600))
                 .with_ease(Ease::InOut),
+            coverage: Anim::new(0.0)
+                .with_duration(Duration::from_millis(420))
+                .with_ease(Ease::Out),
+            applied_palette: None,
         }
     }
 }

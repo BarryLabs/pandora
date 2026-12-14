@@ -1,6 +1,6 @@
 use super::shared::prompt_password;
 use anyhow::{Result, bail};
-use pandora_core::backup::integrity::ChecksumStatus;
+use pandora_core::backup::integrity::{ChecksumStatus, checksum_status};
 use pandora_core::cli::Launcher;
 use pandora_core::config::Config;
 use std::path::Path;
@@ -37,7 +37,36 @@ pub fn run(
         bail!("Restore will overwrite current saves for '{game}'. Use --force to proceed.");
     }
 
-    let preview = pandora_core::backup::describe_restore(config, launcher, game, backup_id, None)?;
+    let first = pandora_core::backup::describe_restore(config, launcher, game, backup_id, None)?;
+
+    if decrypt && !first.encrypted {
+        bail!(
+            "Backup {} is not encrypted. Drop --decrypt to restore it...",
+            first.archive.display()
+        );
+    }
+
+    let password = if first.encrypted || decrypt {
+        Some(prompt_password("Enter decryption password...")?)
+    } else {
+        None
+    };
+    let password = password.as_ref().map(|p| p.as_str());
+
+    let preview = if first.encrypted {
+        pandora_core::backup::describe_restore(config, launcher, game, backup_id, password)?
+    } else {
+        first
+    };
+
+    let checksum = checksum_status(&preview.archive)?;
+    if matches!(checksum, ChecksumStatus::Mismatch | ChecksumStatus::Broken) {
+        eprintln!("Warning: this backup failed its checksum. It may be damaged.");
+    } else if checksum == ChecksumStatus::Missing {
+        eprintln!(
+            "Warning: no checksum found for this backup, so its integrity could not be verified."
+        );
+    }
 
     if dry_run {
         println!("Dry-run restore for {launcher} / {game}");
@@ -54,25 +83,8 @@ pub fn run(
         if let Some(manifest) = &preview.manifest {
             println!("  Made: {}", manifest.created);
         }
-        if let Some(count) = preview.entries {
-            println!("  Files: {count}");
-        }
         return Ok(());
     }
-
-    if decrypt && !preview.encrypted {
-        bail!(
-            "Backup {} is not encrypted. Drop --decrypt to restore it...",
-            preview.archive.display()
-        );
-    }
-
-    let password = if preview.encrypted || decrypt {
-        Some(prompt_password("Enter decryption password...")?)
-    } else {
-        None
-    };
-    let password = password.as_ref().map(|p| p.as_str());
 
     let report =
         pandora_core::backup::restore_to(config, launcher, game, backup_id, decrypt, password, to)?;

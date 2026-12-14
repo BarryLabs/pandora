@@ -11,7 +11,7 @@ mod key_hint_tests {
             Screen::Games,
             Screen::Actions,
         ] {
-            let hints = key_hints(screen);
+            let hints = key_hints(screen, 100);
             assert!(
                 hints.contains("[q] quit"),
                 "{screen:?} must offer quit: {hints}"
@@ -19,7 +19,7 @@ mod key_hint_tests {
         }
         for screen in [Screen::Launchers, Screen::Games, Screen::Actions] {
             assert!(
-                key_hints(screen).contains("[Esc] back"),
+                key_hints(screen, 100).contains("[Esc] back"),
                 "{screen:?} must say Esc goes back"
             );
         }
@@ -28,7 +28,7 @@ mod key_hint_tests {
     #[test]
     fn the_same_key_is_worded_the_same_everywhere() {
         for screen in [Screen::Launchers, Screen::Games, Screen::Actions] {
-            assert!(!key_hints(screen).contains("Esc/b"));
+            assert!(!key_hints(screen, 100).contains("Esc/b"));
         }
     }
 }

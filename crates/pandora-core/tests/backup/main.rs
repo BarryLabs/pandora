@@ -12,6 +12,7 @@ mod crypto_format;
 mod describe_restore;
 mod integrity;
 mod manifest;
+mod pack;
 mod password_env;
 mod prune;
 mod restore_safety;
